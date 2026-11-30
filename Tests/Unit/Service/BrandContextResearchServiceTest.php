@@ -30,17 +30,10 @@ final class BrandContextResearchServiceTest extends TestCase
 
     protected function setUp(): void
     {
-        $request = $this->createMock(\Psr\Http\Message\RequestInterface::class);
-        $request->method('withHeader')->willReturnSelf();
-
-        $requestFactory = $this->createMock(\Psr\Http\Message\RequestFactoryInterface::class);
-        $requestFactory->method('createRequest')->willReturn($request);
-
         $this->service = new BrandContextResearchService(
             $this->createMock(AiServiceInterface::class),
             new BrandContextWebsiteFetcher(
-                $this->createMock(\Psr\Http\Client\ClientInterface::class),
-                $requestFactory,
+                $this->createMock(\TYPO3\CMS\Core\Http\RequestFactory::class),
             ),
         );
     }

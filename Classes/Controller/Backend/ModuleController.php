@@ -1595,6 +1595,10 @@ PY);
 
     public function schedulerCliAction(ServerRequestInterface $request): ResponseInterface
     {
+        if ($denied = $this->denyUnlessCanAccessSchedulerCli($request)) {
+            return $denied;
+        }
+
         $view = $this->createModuleView($request, 'schedulerCli');
         $this->pageRenderer->loadJavaScriptModule('@nitsan/nst3af/scheduler-cli.js');
         $this->pageRenderer->loadJavaScriptModule('@typo3/scheduler/new-scheduler-task-wizard-button.js');
@@ -1656,6 +1660,10 @@ PY);
 
     public function schedulerCliRunAction(ServerRequestInterface $request): ResponseInterface
     {
+        if ($denied = $this->denyUnlessCanAccessSchedulerCli($request)) {
+            return $denied;
+        }
+
         $body = $request->getParsedBody();
         $payload = $this->normalizeRunPayload(is_array($body) ? $body : []);
         $result = $this->schedulerCliTaskService->runCommand($payload['command'], $payload['params']);
@@ -1666,11 +1674,11 @@ PY);
 
         return new RedirectResponse((string) $this->uriBuilder->buildUriFromRoute(
             't3af_dashboard.scheduler_cli',
-            [
+            array_merge($this->routeParamsForPage($request), [
                 'mode' => 'library',
                 'flash' => $result['ok'] === 1 ? 'scheduler-run-ok' : 'scheduler-run-fail',
                 'runOutput' => $result['ok'] === 1 ? (string) $result['output'] : (string) $result['error'],
-            ],
+            ]),
         ));
     }
 
@@ -2532,6 +2540,23 @@ PY);
         }
 
         return $preferredRoute;
+    }
+
+    private function denyUnlessCanAccessSchedulerCli(ServerRequestInterface $request): ?RedirectResponse
+    {
+        $user = $this->getBackendUser();
+        if ($user !== null && $this->moduleTabUtility->isTabVisible('schedulerCli', $user)) {
+            return null;
+        }
+
+        $fallback = $user !== null
+            ? ($this->moduleTabUtility->firstVisibleNonDashboardTabRoute($user) ?? 't3af_dashboard.overview')
+            : 't3af_dashboard.overview';
+
+        return new RedirectResponse((string) $this->uriBuilder->buildUriFromRoute(
+            $fallback,
+            array_merge($this->routeParamsForPage($request), ['flash' => 'scheduler-access-denied']),
+        ));
     }
 
     private function denyUnlessCanModifyUsageLog(ServerRequestInterface $request): ?RedirectResponse
