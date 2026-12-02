@@ -90,9 +90,6 @@ final class WorkspacesOptionalFunctionalTest extends FunctionalTestCase
         self::assertFalse($workspacesLoaded);
         self::assertFalse($hasDraftWorkspace);
         self::assertFalse($canCreateWorkspace);
-        self::assertSame(0, $workspacesLoaded ? 1 : 0);
-        self::assertSame(0, ($workspacesLoaded && !$hasDraftWorkspace) ? 1 : 0);
-        self::assertSame(0, $canCreateWorkspace ? 1 : 0);
         self::assertCount(1, $workspaces);
         self::assertSame(0, $workspaces[0]['uid']);
 
