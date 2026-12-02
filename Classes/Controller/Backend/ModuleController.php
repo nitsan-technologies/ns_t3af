@@ -573,10 +573,9 @@ final class ModuleController extends AbstractAiUniverseModuleController
                 : $this->buildMcpRemoteConfigJson($mcpRemoteBridgeUrl),
         ];
 
-        $workspacesLoaded = AiUniverseUtilityHelper::isExtensionLoaded('workspaces');
-        $hasDraftWorkspace = $workspacesLoaded && $this->mcpWorkspaceProvisionService->hasDraftWorkspace();
-        $canCreateWorkspace = $workspacesLoaded
-            && $beUser instanceof \TYPO3\CMS\Core\Authentication\BackendUserAuthentication
+        $workspacesLoaded = $this->mcpWorkspaceListService->isWorkspacesExtensionLoaded();
+        $hasDraftWorkspace = $this->mcpWorkspaceProvisionService->hasDraftWorkspace();
+        $canCreateWorkspace = $beUser instanceof \TYPO3\CMS\Core\Authentication\BackendUserAuthentication
             && $this->mcpWorkspaceProvisionService->canUserCreateWorkspaces($beUser);
 
         $universeConf = AiUniverseUtilityHelper::getExtensionConfIgnorePid('ns_t3af');

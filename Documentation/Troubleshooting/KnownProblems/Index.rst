@@ -29,8 +29,8 @@ Remove those packages before installing ``nitsan/ns-t3af``.
       ./vendor/bin/typo3 extension:setup
       ./vendor/bin/typo3 cache:flush
 
-Also confirm ``scheduler`` and ``workspaces`` are available. See
-:ref:`Installation <installation>`.
+Also confirm ``scheduler`` is available. ``workspaces`` is optional: without it,
+writes stay on Live. See :ref:`Installation <installation>`.
 
 Providers
 ---------

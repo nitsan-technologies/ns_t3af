@@ -64,13 +64,20 @@ Ensure your system meets these requirements:
 Required Extensions
 -------------------
 
-Install and activate these extensions before AI Foundation:
+Install and activate this extension before AI Foundation:
 
 * **scheduler** — Background AI jobs and scheduled tasks
-* **workspaces** — Draft workspaces, MCP workflows, and safe content editing
 
-``scheduler`` and ``workspaces`` ship with TYPO3. Activate them if they are
-not already enabled.
+``scheduler`` ships with TYPO3. Activate it if it is not already enabled.
+
+Optional Extensions
+-------------------
+
+* **workspaces** — Draft workspaces and publish. Without it, draft and publish
+  are unavailable, the workspace MCP tools do not run, and MCP and Agent writes
+  go to Live.
+
+``workspaces`` ships with TYPO3. Activate it when you want draft workspaces.
 
 No licence key is required for AI Foundation.
 

@@ -24,3 +24,4 @@ Here is the list of features and updates introduced in this release:
    30-11-2026 [DOCS] MCP CORS allowedOrigins * documented as intentional for remote MCP
    30-11-2026 [TASK] MCP initialize serverInfo.version reports 2.0.9
    30-11-2026 [RELEASE] Security patch version 2.0.9
+   02-12-2026 [TASK] typo3/cms-workspaces is now optional; without it MCP and the Agent write to Live
