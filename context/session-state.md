@@ -2,6 +2,14 @@
 
 *Living work log — update at end of each session. Historical detail from the pre-2026-06-08 monolithic AGENTS.md is preserved below.*
 
+## 2026-12-02 — An empty queue list is not "fully synced"
+
+**Done:** The agent prompt (training queue paragraph) says that when `t3cs_list_queue_items` returns no items, the agent says that reply's `message` (the source is not active, or has no trained content yet) and never calls the data source fully synced, up to date or ready. The tool change is in ns_t3cs (`source` and `message` on the queue list). Test: `AgentPromptBuilderTrainingStateTest`. The model's wording still needs a QA retest on the agent. ClickUp: 14zervyxjru.
+
+**Last touched:** 2026-12-02
+
+---
+
 ## 2026-12-02 — A rule for "our search" goes to AI Search, not the chatbot
 
 **Done:** Four QA retest items.
