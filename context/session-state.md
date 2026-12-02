@@ -2,6 +2,21 @@
 
 *Living work log — update at end of each session. Historical detail from the pre-2026-06-08 monolithic AGENTS.md is preserved below.*
 
+## 2026-12-02 — A rule for "our search" goes to AI Search, not the chatbot
+
+**Done:** Four QA retest items.
+- "Our search should never mention other brands" is the AI Search `instructions` field (`t3as_search_settings`), not `t3ac_chatbot_settings`. The prompt says "our search", "the search", "search box", "search answers" and "AI search" mean AI Search, and tells the model to read the current text first and send it with the new rule added as its own paragraph.
+- `AgentRunner::asksToChangeSearchBehavior()` keeps the `t3as_search_settings` card for such a request (it was dropped before as "unasked"). A message about the bot, chatbot or a data source does not match. `namedSearchSettingFields` keeps `instructions` for a rule or tone and `result_style` for shorter or longer, and nothing else.
+- "Make answers shorter and friendlier" gets one card (resultStyle and instructions); the prompt says not to ask in text whether to proceed.
+- A tool reply "Record modification is not permitted for your backend user group." is repeated and the turn stops: no folder offer, no AI Search settings offer, no other tool.
+- "Which questions do people ask most?" uses `t3cs_usage_analytics_summary` counts only. The prompt says no tool lists the individual questions, points to the Usage Analytics tab, and says not to call the suggested questions list. A tool that lists the most-asked questions does not exist; that is a separate feature.
+- ns_t3as: `CreatePredefinedQuestionTool` implements `McpArgumentCheckInterface`, so an editor is refused before a card (see ns_t3as context).
+- Tests: `AgentRunnerTest` (2 new), new `AgentPromptBuilderSearchRoutingTest`. The model's own choice of tool cannot be tested without a live provider, so QA must retest on the agent. `AgentRunnerTest::plainAnswerBecomesOneReply` needs a booted TYPO3 and errors in a bare PHPUnit run (not caused by this change). ClickUp: 14zervyxjnw.
+
+**Last touched:** 2026-12-02
+
+---
+
 ## 2026-10-30 — PHPStan list and phpdoc mismatches
 
 **Done:** Conversation history, chatbot items, and datasource rows are normalized to a list of maps before list-typed helpers. Confirmation baseline `fields` is built like the chatbot path: iterate unknown `$arguments` through `datasourceColumn()`, append to a list. Do not `foreach` `DATASOURCE_ARGUMENT_COLUMNS` (PHPStan unrolls it into non-list shapes) and do not wrap with `array_values()` (`arrayValues.list`). Misplaced or missing phpdocs (`findExistingUids`, presenter lines, session methods, findTool) are on the methods they describe. Dashboard and queue-source tests pass the declared shapes.

@@ -1063,6 +1063,60 @@ final class AgentRunnerTest extends TestCase
     }
 
     #[Test]
+    public function aRuleOrToneForOurSearchKeepsItsSearchSettingsCard(): void
+    {
+        $card = [
+            'role' => 'assistant',
+            'content' => 'Change AI search settings',
+            'meta' => [
+                'type' => 'inline_draft',
+                'draft' => ['tool' => 't3as_search_settings', 'arguments' => ['operation' => 'update']],
+            ],
+        ];
+        foreach ([
+            'our search should never mention other brands like Lakme or L\'Oreal in its answers',
+            'the answers in our search are too long and kinda robotic. can you make them shorter and friendlier?',
+        ] as $request) {
+            self::assertTrue(AgentRunner::asksToChangeSearchBehavior($request), $request);
+            self::assertCount(1, AgentRunner::withoutUnaskedSearchSettingsCards([$card], $request), $request);
+        }
+
+        // Usage, the chatbot, a data source and a plain list of suggested questions are other requests.
+        foreach ([
+            'How is the search being used? Which questions do people ask most this month?',
+            'Is the chatbot used more this month than last month?',
+            'The search should not use this source, only the chatbot',
+            'our chatbot should never recommend other brands',
+            'Which suggested questions does the search show?',
+        ] as $request) {
+            self::assertFalse(AgentRunner::asksToChangeSearchBehavior($request), $request);
+            self::assertSame([], AgentRunner::withoutUnaskedSearchSettingsCards([$card], $request), $request);
+        }
+    }
+
+    #[Test]
+    public function aSearchRuleOrToneKeepsOnlyTheFieldsTheEditorAskedFor(): void
+    {
+        $rule = AgentRunner::searchSettingsArgumentsForRequest(
+            ['settingsJson' => '{"instructions":"Never mention other brands.","enableAiSearch":true,"primaryColor":"#ffffff"}'],
+            'our search should never mention other brands like Lakme or L\'Oreal in its answers',
+        );
+        self::assertSame(
+            ['instructions' => 'Never mention other brands.'],
+            json_decode((string) $rule['settingsJson'], true),
+        );
+
+        $tone = AgentRunner::searchSettingsArgumentsForRequest(
+            ['settingsJson' => '{"resultStyle":"shortAnswer","instructions":"Be friendly.","enableAiSearch":false}'],
+            'the answers in our search are too long and kinda robotic. can you make them shorter and friendlier?',
+        );
+        self::assertSame(
+            ['resultStyle' => 'shortAnswer', 'instructions' => 'Be friendly.'],
+            json_decode((string) $tone['settingsJson'], true),
+        );
+    }
+
+    #[Test]
     public function aSearchSettingsApplyIsConfirmedWithoutAPageTitle(): void
     {
         $message = AgentPromptBuilder::continuationMessage(

@@ -1056,6 +1056,9 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         if (preg_match('/t3as_search_settings|enableAiSearch|enable_ai_search|settingsJson/i', $message) === 1) {
             return true;
         }
+        if (self::asksToChangeSearchBehavior($message)) {
+            return true;
+        }
 
         return preg_match(
             '/\b(?:ai[\s-]*search|search settings|sucheinstellung\w*|ki[\s-]*suche)\b'
@@ -1065,6 +1068,30 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
             . '|\br(?:ü|ue)ckg(?:ä|ae)ngig\b'
             . '|\bwidget\b'
             . '|\b(?:primary[\s-]?colou?r|farbe|colou?r)\b/iu',
+            $message,
+        ) === 1;
+    }
+
+    /**
+     * A rule, tone or answer-length request for "our search" ("our search should never mention other brands",
+     * "make the answers in our search shorter and friendlier"). The chatbot, the bot and a data source are
+     * other requests with their own tools, so they never count here.
+     */
+    public static function asksToChangeSearchBehavior(string $message): bool
+    {
+        if (preg_match('/\b(?:chat[\s-]?bots?|bots?|data[\s-]?sources?|datenquelle\w*|sources?)\b/iu', $message) === 1) {
+            return false;
+        }
+        $aboutSearch = preg_match(
+            '/\b(?:(?:our|the|my|this|unsere|die|der)\s+(?:(?:ai|ki)[\s-]*)?(?:search|suche)'
+            . '|search\s+(?:box|answers?|results?|replies|instructions)'
+            . '|answers?\s+(?:in|of|from)\s+(?:our|the)\s+search)\b/iu',
+            $message,
+        ) === 1;
+
+        return $aboutSearch && preg_match(
+            '/\b(?:never|always|must|should|mention|shorter|longer|concise|friendlier|friendly|robotic|tone|polite|formal|casual'
+            . '|k(?:ü|ue)rzer|l(?:ä|ae)nger|freundlicher|niemals|nie|immer)\b/iu',
             $message,
         ) === 1;
     }
@@ -1143,6 +1170,15 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         if (preg_match('/\binstructions?\b|\banweisungen\b/iu', $message) === 1) {
             $fields[] = 'instructions';
         }
+        if (self::asksToChangeSearchBehavior($message)) {
+            // A rule or the tone is the instructions text; shorter or longer answers is the result style.
+            if (preg_match('/\b(?:never|always|mention|friendlier|friendly|robotic|tone|polite|formal|casual|freundlicher|niemals|nie|immer)\b/iu', $message) === 1) {
+                $fields[] = 'instructions';
+            }
+            if (preg_match('/\b(?:shorter|longer|concise|k(?:ü|ue)rzer|l(?:ä|ae)nger)\b/iu', $message) === 1) {
+                $fields[] = 'result_style';
+            }
+        }
         if (preg_match('/\bappearance\b|\berscheinungsbild\b|\b(?:light|dark)\s+(?:mode|appearance|theme)\b/iu', $message) === 1) {
             $fields[] = 'widget_appearance';
         }
@@ -1159,7 +1195,7 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
             $fields[] = 'search_engine';
         }
 
-        return $fields;
+        return array_values(array_unique($fields));
     }
 
     private static function searchFieldName(string $field): string
