@@ -573,8 +573,10 @@ final class ModuleController extends AbstractAiUniverseModuleController
                 : $this->buildMcpRemoteConfigJson($mcpRemoteBridgeUrl),
         ];
 
-        $hasDraftWorkspace = $this->mcpWorkspaceProvisionService->hasDraftWorkspace();
-        $canCreateWorkspace = $beUser instanceof \TYPO3\CMS\Core\Authentication\BackendUserAuthentication
+        $workspacesLoaded = AiUniverseUtilityHelper::isExtensionLoaded('workspaces');
+        $hasDraftWorkspace = $workspacesLoaded && $this->mcpWorkspaceProvisionService->hasDraftWorkspace();
+        $canCreateWorkspace = $workspacesLoaded
+            && $beUser instanceof \TYPO3\CMS\Core\Authentication\BackendUserAuthentication
             && $this->mcpWorkspaceProvisionService->canUserCreateWorkspaces($beUser);
 
         $universeConf = AiUniverseUtilityHelper::getExtensionConfIgnorePid('ns_t3af');
@@ -598,10 +600,11 @@ final class ModuleController extends AbstractAiUniverseModuleController
             'mcpConnectionHealth' => $this->mcpHealthService->listConnectionHealth($request),
             'mcpTransports' => $this->buildMcpTransportCards(),
             'mcpTransportGuides' => $this->buildMcpTransportClientGuides(),
+            'mcpWorkspacesLoaded' => $workspacesLoaded ? 1 : 0,
             'mcpWorkspaces' => $this->mcpWorkspaceListService->list(),
             'mcpSelectedWorkspaceId' => $this->mcpWorkspacePreferenceService->getForCurrentUser(),
             'mcpMode' => $mcpMode,
-            'mcpNeedsWorkspace' => !$hasDraftWorkspace ? 1 : 0,
+            'mcpNeedsWorkspace' => ($workspacesLoaded && !$hasDraftWorkspace) ? 1 : 0,
             'mcpCanCreateWorkspace' => $canCreateWorkspace ? 1 : 0,
             'mcpBasePath' => $basePath,
             'mcpServerUrl' => $serverUrl,
