@@ -2,6 +2,14 @@
 
 *Living work log — update at end of each session. Historical detail from the pre-2026-06-08 monolithic AGENTS.md is preserved below.*
 
+## 2026-12-03 — Sync by name, deactivate, rename and paused sources in the AI Agent
+
+**Done:** (1) A quoted source name that is in the text twice (user message plus request query) is one source in `matchingSourceIds`, so "Sync the data source 'X' now" no longer asks "Which data source?" with the same source listed twice. (2) "Deactivate / disable / switch off / turn off the data source …" (and "deaktiviere … Datenquelle") is a usage change in `messageChangesDatasourceUsage`: `directToolRequest` drafts `t3cs_save_datasource` with `activate=0`, and `T3afToolbox` steers a wrong table search to that tool. A sentence that also creates, syncs, refreshes, crawls or schedules is left to the model. A uid in the sentence (`explicitDatasourceUid`: "uid 3", "data id 3", "data source 3") is kept on the card; a source the model already chose is kept when no word names another. The prompt says deactivate is `activate 0`, not a delete. (3) A source that was switched off is saved hidden and is not in the default `t3cs_list_datasources`; the usage, rename and description pins and the "not found" check ask with `includeInactive 1` (ns_t3cs), so a follow-up on it is no longer "Data source N was not found". Sync-by-name and the queue picker still use the default list. (4) Rename by uid or by quoted name keeps that source (`datasourceRenameTarget` ignores only the quote after "to"), and `renamedDatasourceName` is the quote after "to", not the first quote. Needs ns_t3cs with `includeInactive` and a `cache:flush` after pulling. Tests: `AgentDatasourceFollowUpTest`. The model's wording on ai-agent14 needs a QA retest. ClickUp: 14zervyxpzj.
+
+**Last touched:** 2026-12-03
+
+---
+
 ## 2026-12-02 — An empty queue list is not "fully synced"
 
 **Done:** The agent prompt (training queue paragraph) says that when `t3cs_list_queue_items` returns no items, the agent says that reply's `message` (the source is not active, or has no trained content yet) and never calls the data source fully synced, up to date or ready. The tool change is in ns_t3cs (`source` and `message` on the queue list). Test: `AgentPromptBuilderTrainingStateTest`. The model's wording still needs a QA retest on the agent. ClickUp: 14zervyxjru.

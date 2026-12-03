@@ -1029,16 +1029,23 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
     }
 
     /**
+     * A source that was switched off is saved as hidden and is not in the default list.
+     * Follow-ups on a named source (re-activate, rename, describe) ask for those too.
+     *
      * @param array<string, mixed> $context
      * @return list<array<string, mixed>>|null null when the list could not be read
      */
-    private function datasourceRows(array $context): ?array
+    private function datasourceRows(array $context, bool $includeInactive = false): ?array
     {
         $rootPageId = $this->listingRootPageId($context);
         if ($rootPageId <= 0) {
             return null;
         }
-        $payload = $this->invokePayload('t3cs_list_datasources', ['rootPageId' => $rootPageId]);
+        $arguments = ['rootPageId' => $rootPageId];
+        if ($includeInactive) {
+            $arguments['includeInactive'] = 1;
+        }
+        $payload = $this->invokePayload('t3cs_list_datasources', $arguments);
         if ($payload === null || (isset($payload['error']) && is_string($payload['error']))) {
             return null;
         }
@@ -1062,7 +1069,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         if ((int) ($arguments['dataId'] ?? 0) > 0) {
             return;
         }
-        $rows = $this->datasourceRows($context);
+        $rows = $this->datasourceRows($context, $rename);
         if (!is_array($rows)) {
             return;
         }
@@ -1083,7 +1090,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      */
     private function pinDescribedDatasource(array &$arguments, string $requestText, array $context, string $correlationId): ?array
     {
-        $rows = $this->datasourceRows($context);
+        $rows = $this->datasourceRows($context, true);
         if ($rows === null) {
             return null;
         }
@@ -1128,11 +1135,26 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      */
     private function pinUsageDatasource(array &$arguments, string $requestText, array $history, array $context, string $correlationId): ?array
     {
-        $rows = $this->datasourceRows($context);
+        $rows = $this->datasourceRows($context, true);
         if ($rows === null) {
             return null;
         }
+        $named = self::explicitDatasourceUid($requestText);
+        if ($named > 0) {
+            // "uid 3" names the source. Words in the sentence do not override it, and an unknown id is
+            // answered by the "not found" check next.
+            $arguments = array_merge(['operation' => 'update', 'dataId' => $named], self::datasourceUsageFields($requestText));
+
+            return null;
+        }
         $update = self::usageSourceUpdate($requestText, $history, $rows);
+        $given = (int) ($arguments['dataId'] ?? 0);
+        if ($update['status'] === 'ask' && $update['ids'] === [] && $given > 0 && isset(self::knownSources($rows)[$given])) {
+            // No word names a source, so the source the model already chose on this site stays.
+            $arguments = array_merge(['operation' => 'update', 'dataId' => $given], self::datasourceUsageFields($requestText));
+
+            return null;
+        }
         if ($update['status'] === 'ask') {
             $pending = ['operation' => 'update'];
             foreach (['usageType', 'activate'] as $field) {
@@ -1230,7 +1252,8 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         if ($rootPageId <= 0) {
             return null;
         }
-        $payload = $this->invokePayload('t3cs_list_datasources', ['rootPageId' => $rootPageId]);
+        // A switched-off source still exists: a follow-up on it is not "not found".
+        $payload = $this->invokePayload('t3cs_list_datasources', ['rootPageId' => $rootPageId, 'includeInactive' => 1]);
         if ($payload === null || (isset($payload['error']) && is_string($payload['error']))) {
             return null;
         }
@@ -2439,7 +2462,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             return [
                 'tool' => 't3cs_save_datasource',
                 'arguments' => array_merge(
-                    ['operation' => 'update', 'dataId' => 0],
+                    ['operation' => 'update', 'dataId' => self::explicitDatasourceUid($message)],
                     self::datasourceUsageFields($message),
                 ),
             ];
@@ -2450,7 +2473,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
                 'tool' => 't3cs_save_datasource',
                 'arguments' => [
                     'operation' => 'update',
-                    'dataId' => 0,
+                    'dataId' => self::explicitDatasourceUid($message),
                     'name' => self::renamedDatasourceName($message),
                 ],
             ];
@@ -2554,6 +2577,10 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
 
     public static function renamedDatasourceName(string $message): string
     {
+        // "Rename 'Old' to 'New'": the new name is the quoted text after "to", not the first quote.
+        if (preg_match('/\b(?:to|zu|as)\s+[\'"“”„«»]([^\'"“”„«»]{2,})[\'"“”„«»]/iu', $message, $after) === 1 && trim($after[1]) !== '') {
+            return trim($after[1]);
+        }
         $quoted = self::quotedNames($message);
         if ($quoted !== []) {
             return $quoted[0];
@@ -2843,6 +2870,15 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             return false;
         }
         $text = mb_strtolower($message);
+        // "Deactivate / switch off / disable the data source ..." sets that source inactive.
+        // A create, a sync, or a schedule change in the same sentence is not that.
+        if (
+            preg_match('/\b(?:deactivate|disable|switch\s+off|turn\s+off|deaktiviere\w*|ausschalten|abschalten)\b/u', $text) === 1
+            && preg_match('/\b(?:data\s*source|datasource|datenquelle)\b/u', $text) === 1
+            && preg_match('/\b(?:create|add|new|erstell\w*|anleg\w*|hinzuf\w*|sync\w*|refresh\w*|crawl\w*|schedul\w*|interval\w*)\b/u', $text) !== 1
+        ) {
+            return true;
+        }
         $changes = preg_match("/\b(?:shouldn't|should not|shouldnt|nicht mehr)\b.{0,80}\b(?:use|verwend\w*|nutzen)\b/u", $text) === 1
             || preg_match('/\bonly the (?:chat-?bot|bot|search)\b|\bnur (?:der|die|das) (?:chat-?bot|bot|suche)\b/iu', $text) === 1;
         if (!$changes) {
@@ -2903,9 +2939,33 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      */
     public static function datasourceRenameTarget(string $text, array $sources): int
     {
-        $stripped = preg_replace('/[\'"“”„«»][^\'"“”„«»]*[\'"“”„«»]/u', ' ', $text) ?? $text;
+        $known = self::knownSources($sources);
+        $named = self::explicitDatasourceUid($text);
+        if ($named > 0 && isset($known[$named])) {
+            return $named;
+        }
+        // Only the new name (the quote after "to") is ignored. A quoted name of the source itself still counts.
+        $stripped = preg_replace('/\b(?:to|zu|as)\s+[\'"“”„«»][^\'"“”„«»]*[\'"“”„«»]/iu', ' ', $text, 1, $replaced);
+        if ($stripped === null || $replaced === 0) {
+            $stripped = preg_replace('/[\'"“”„«»][^\'"“”„«»]*[\'"“”„«»]/u', ' ', $text) ?? $text;
+        }
 
         return self::trainingSourceTarget($stripped, $sources);
+    }
+
+    /**
+     * The source uid the editor wrote: "uid 17", "data id 17", "data source 17".
+     */
+    public static function explicitDatasourceUid(string $message): int
+    {
+        if (preg_match('/\b(?:uid|data\s*id|dataid)\s*#?\s*(\d+)\b/iu', $message, $match) === 1) {
+            return (int) $match[1];
+        }
+        if (preg_match('/\b(?:data\s*source|datasource|datenquelle|quelle)\s+#?(\d+)\b/iu', $message, $match) === 1) {
+            return (int) $match[1];
+        }
+
+        return 0;
     }
 
     /**
@@ -3726,7 +3786,9 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
                 $name = mb_strtolower(trim((string) ($source['name'] ?? '')));
                 foreach ($quoted as $quote) {
                     if ($name !== '' && $name === mb_strtolower($quote)) {
+                        // The same quoted name can appear twice (message and request query): one source, one id.
                         $ids[] = (int) $uid;
+                        break;
                     }
                 }
             }
