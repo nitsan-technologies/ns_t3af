@@ -968,7 +968,13 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
             if (!is_array($message)) {
                 continue;
             }
-            if (($message['role'] ?? '') === 'user' && ($message['meta']['type'] ?? '') !== 'continuation') {
+            // A new request forgets what was declined before it. "help" is a question, not a new request:
+            // after it, Cancel on the card still means that element is not wanted.
+            if (
+                ($message['role'] ?? '') === 'user'
+                && ($message['meta']['type'] ?? '') !== 'continuation'
+                && !self::isHelpRequest((string) ($message['content'] ?? ''))
+            ) {
                 $declinedCreates = [];
             }
             $draft = $message['meta']['draft'] ?? null;
@@ -2659,6 +2665,11 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         $message = trim($userMessage);
         $isContinuation = str_starts_with($message, '[The editor ');
         if (!$isContinuation && mb_strlen($message) >= self::SHORT_REPLY_CHARS) {
+            return [];
+        }
+        // "help" is its own question: an open card's step is not work this turn has to finish, so it
+        // must not blank the capability answer or turn it into "I am not finished yet".
+        if (!$isContinuation && self::isHelpRequest($message)) {
             return [];
         }
 
