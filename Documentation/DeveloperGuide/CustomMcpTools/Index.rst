@@ -45,7 +45,7 @@ Minimal handler
 .. code-block:: php
 
    use const JSON_THROW_ON_ERROR;
-   use Mcp\Capability\Attribute\McpTool;
+   use Mcp\Server\Capability\Attribute\McpTool;
    use NITSAN\NsT3AF\Mcp\Contract\McpToolHandlerInterface;
 
    final readonly class HelloTool implements McpToolHandlerInterface

@@ -21,8 +21,8 @@ namespace NITSAN\NsT3AF\Mcp\Tool\Dynamic;
 
 use const JSON_THROW_ON_ERROR;
 
-use Mcp\Exception\ToolCallException;
 use Mcp\Server\Builder;
+use Mcp\Server\Exception\ToolCallException;
 use NITSAN\NsT3AF\Mcp\Enum\ToolSeverity;
 use NITSAN\NsT3AF\Mcp\Repository\DiscoveredTableRepository;
 use NITSAN\NsT3AF\Mcp\Server\McpServerToolRegistration;

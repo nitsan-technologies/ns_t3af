@@ -19,7 +19,7 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Tests\Unit\Mcp\Server;
 
-use Mcp\Exception\ToolCallException;
+use Mcp\Server\Exception\ToolCallException;
 use NITSAN\NsT3AF\Mcp\Logging\AuditLogger;
 use NITSAN\NsT3AF\Mcp\Server\ErrorHandlingProxy;
 use NITSAN\NsT3AF\Mcp\Service\Backend\McpToolLogService;

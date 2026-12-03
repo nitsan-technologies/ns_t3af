@@ -19,9 +19,9 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Mcp\Server;
 
-use Mcp\Capability\Attribute\McpTool;
 use Mcp\Schema\ToolAnnotations;
 use Mcp\Server\Builder;
+use Mcp\Server\Capability\Attribute\McpTool;
 use NITSAN\NsT3AF\Mcp\Enum\ToolSeverity;
 use NITSAN\NsT3AF\Mcp\Service\McpToolDescriptionResolver;
 use NITSAN\NsT3AF\Mcp\Service\McpToolSchemaAugmenter;

@@ -23,7 +23,7 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
 use const JSON_THROW_ON_ERROR;
 
-use Mcp\Exception\ToolCallException;
+use Mcp\Server\Exception\ToolCallException;
 use NITSAN\NsT3AF\Mcp\Service\AdvancedSettingsService;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Database\Connection;

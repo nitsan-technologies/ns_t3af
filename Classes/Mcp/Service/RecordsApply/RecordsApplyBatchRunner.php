@@ -21,7 +21,7 @@ namespace NITSAN\NsT3AF\Mcp\Service\RecordsApply;
 
 use const JSON_THROW_ON_ERROR;
 
-use Mcp\Exception\ToolCallException;
+use Mcp\Server\Exception\ToolCallException;
 
 /**
  * The records_apply engine for tools that already know their records and only want them written atomically.

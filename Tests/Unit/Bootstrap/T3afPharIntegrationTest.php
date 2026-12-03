@@ -297,7 +297,7 @@ final class T3afPharIntegrationTest extends TestCase
         require 'phar://' . self::pharPath() . '/vendor/autoload.php';
 
         self::assertTrue(
-            class_exists(self::VENDOR_PREFIX . 'Mcp\\Capability\\Attribute\\McpTool'),
+            class_exists(self::VENDOR_PREFIX . 'Mcp\\Server\\Capability\\Attribute\\McpTool'),
             'scoped MCP McpTool attribute missing from phar',
         );
     }

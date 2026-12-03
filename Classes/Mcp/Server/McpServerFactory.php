@@ -19,10 +19,10 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Mcp\Server;
 
-use Mcp\Capability\Attribute\McpPrompt;
-use Mcp\Capability\Attribute\McpTool;
-use Mcp\Capability\Registry\ReferenceHandler;
-use Mcp\Server;
+use Mcp\Server\Capability\Attribute\McpPrompt;
+use Mcp\Server\Capability\Attribute\McpTool;
+use Mcp\Server\Capability\Registry\ReferenceHandler;
+use Mcp\Server\Server;
 use NITSAN\NsT3AF\Mcp\Domain\Repository\SessionRepository;
 use NITSAN\NsT3AF\Mcp\Logging\AuditLogger;
 use NITSAN\NsT3AF\Mcp\Prompt\McpDynamicPromptRegistrar;
@@ -41,7 +41,7 @@ use ReflectionMethod;
  */
 readonly class McpServerFactory
 {
-    public const VERSION = '2.0.9';
+    public const VERSION = '2.1.0';
 
     private const DEFAULT_SESSION_LIFETIME = 86400;
 

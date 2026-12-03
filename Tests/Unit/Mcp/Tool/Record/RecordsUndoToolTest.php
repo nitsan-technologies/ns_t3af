@@ -19,7 +19,7 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Tests\Unit\Mcp\Tool\Record;
 
-use Mcp\Exception\ToolCallException;
+use Mcp\Server\Exception\ToolCallException;
 use NITSAN\NsT3AF\Mcp\Attribute\McpAgentHidden;
 use NITSAN\NsT3AF\Mcp\Attribute\McpToolSeverity;
 use NITSAN\NsT3AF\Mcp\Enum\ToolSeverity;
@@ -57,7 +57,7 @@ final class RecordsUndoToolTest extends TestCase
     public function theDescriptionExplainsNotRestoredVersusCreatedRelationRows(): void
     {
         $description = (new \ReflectionMethod(RecordsUndoTool::class, 'execute'))
-            ->getAttributes(\Mcp\Capability\Attribute\McpTool::class)[0]
+            ->getAttributes(\Mcp\Server\Capability\Attribute\McpTool::class)[0]
             ->newInstance()
             ->description;
 

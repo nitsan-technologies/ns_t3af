@@ -2,6 +2,7 @@
 
 Release notes live in the documentation:
 
+- 2.1.0 (unreleased) — mcp/sdk ^0.10: SDK namespaces moved to `Mcp\Server\*`; custom MCP tools must import `Mcp\Server\Capability\Attribute\McpTool`; stdio uses the SDK transport (8 MiB line limit)
 - [2.0.9](Documentation/ReleaseNotes/2.0.9/Index.rst) — 30 November 2026 (security: Scheduler CLI allow-list/authZ, Brand Context Ajax, Ajax inheritAccessFromModule, brand fetch redirect SSRF; typo3/cms-workspaces is now optional, and without it MCP and the Agent write to Live)
 - [2.0.8](Documentation/ReleaseNotes/2.0.8/Index.rst) — 26 November 2026 (reasoning-model sampling: omit temperature/top_p, API retry)
 - [2.0.7](Documentation/ReleaseNotes/2.0.7/Index.rst) — 20 November 2026 (AI Agent Must-fix / ranking, Credits stream label, provider/MCP UI)

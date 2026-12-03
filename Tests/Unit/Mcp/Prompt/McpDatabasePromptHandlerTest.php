@@ -19,8 +19,8 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Tests\Unit\Mcp\Prompt;
 
-use Mcp\Exception\PromptGetException;
 use Mcp\Server\ClientGateway;
+use Mcp\Server\Exception\PromptGetException;
 use NITSAN\NsT3AF\Mcp\Prompt\McpDatabasePromptHandler;
 use NITSAN\NsT3AF\Mcp\Service\RecordService;
 use PHPUnit\Framework\Attributes\Test;

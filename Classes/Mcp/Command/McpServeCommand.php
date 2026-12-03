@@ -25,9 +25,9 @@ declare(strict_types=1);
 namespace NITSAN\NsT3AF\Mcp\Command;
 
 use Doctrine\DBAL\ParameterType;
+use Mcp\Server\Transport\StdioTransport;
 use NITSAN\NsT3AF\Mcp\Authentication\BackendUserBootstrap;
 use NITSAN\NsT3AF\Mcp\Logging\StderrLogger;
-use NITSAN\NsT3AF\Mcp\Server\BufferedStdioTransport;
 use NITSAN\NsT3AF\Mcp\Server\McpServerFactory;
 use NITSAN\NsT3AF\Mcp\Service\WorkspaceListService;
 use NITSAN\NsT3AF\Mcp\Service\WorkspacePreferenceService;
@@ -47,6 +47,8 @@ use TYPO3\CMS\Core\Database\ConnectionPool;
 #[AsCommand(name: 't3af:mcp:serve|mcp:server|nst3af:mcp:serve', description: 'Start the MCP server using stdio transport for local AI tool integration')]
 class McpServeCommand extends Command
 {
+    private const MAX_LINE_BYTES = 8 * 1024 * 1024;
+
     public function __construct(
         private readonly ConnectionPool $connectionPool,
         private readonly BackendUserBootstrap $backendUserBootstrap,
@@ -165,7 +167,8 @@ class McpServeCommand extends Command
                 ? new StderrLogger($this->logger)
                 : $this->logger;
 
-            $stdioTransport = new BufferedStdioTransport(STDIN, STDOUT, $transportLogger);
+            // 8 MiB per line: records_apply takes 2 MB of arguments, which JSON escaping can roughly double.
+            $stdioTransport = new StdioTransport(STDIN, STDOUT, $transportLogger, maxLineBytes: self::MAX_LINE_BYTES);
 
             if ($verbose) {
                 $this->logStderr($output, '[debug] Entering MCP event loop (no output until a client sends JSON-RPC)…');

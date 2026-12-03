@@ -19,8 +19,8 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Tests\Unit\Mcp\Tool\Custom;
 
-use Mcp\Server;
 use Mcp\Server\Builder;
+use Mcp\Server\Server;
 use NITSAN\NsT3AF\Mcp\Server\McpServerToolRegistration;
 use NITSAN\NsT3AF\Mcp\Service\Backend\McpCustomToolRepository;
 use NITSAN\NsT3AF\Mcp\Service\McpConnectedProviderEnumResolver;

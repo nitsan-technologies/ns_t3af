@@ -22,7 +22,7 @@ namespace NITSAN\NsT3AF\Mcp\Contract;
 /**
  * Marker for MCP prompt handlers auto-registered by {@see \NITSAN\NsT3AF\DependencyInjection\McpCapabilityCompilerPass}.
  *
- * Annotate {@code execute()} with {@see \Mcp\Capability\Attribute\McpPrompt}. Alternatively
+ * Annotate {@code execute()} with {@see \Mcp\Server\Capability\Attribute\McpPrompt}. Alternatively
  * apply {@see \NITSAN\NsT3AF\Mcp\Attribute\AsMcpPrompt} on the class.
  *
  * @api Semver-stable registration contract for third-party MCP prompts.

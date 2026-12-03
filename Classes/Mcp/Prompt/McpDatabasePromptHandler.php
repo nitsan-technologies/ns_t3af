@@ -19,8 +19,8 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Mcp\Prompt;
 
-use Mcp\Exception\PromptGetException;
 use Mcp\Server\ClientGateway;
+use Mcp\Server\Exception\PromptGetException;
 use Mcp\Server\Handler\PromptHandlerInterface;
 use NITSAN\NsT3AF\Mcp\Service\RecordService;
 

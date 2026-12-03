@@ -21,8 +21,8 @@ namespace NITSAN\NsT3AF\Mcp\Service\RecordsApply;
 
 use const JSON_THROW_ON_ERROR;
 
-use Mcp\Exception\ToolCallException;
 use Mcp\Server\ClientGateway;
+use Mcp\Server\Exception\ToolCallException;
 use NITSAN\NsT3AF\Mcp\Authentication\McpBackendUserAuthentication;
 use NITSAN\NsT3AF\Mcp\Service\McpSiteRequestBootstrap;
 use NITSAN\NsT3AF\Mcp\Service\McpSlugRedirectGuard;

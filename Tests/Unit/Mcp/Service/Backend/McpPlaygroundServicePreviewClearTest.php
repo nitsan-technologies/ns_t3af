@@ -19,7 +19,7 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Tests\Unit\Mcp\Service\Backend;
 
-use Mcp\Capability\Attribute\McpTool;
+use Mcp\Server\Capability\Attribute\McpTool;
 use NITSAN\NsT3AF\Api\AiOptions;
 use NITSAN\NsT3AF\Mcp\Contract\McpPreviewableToolInterface;
 use NITSAN\NsT3AF\Mcp\Dto\PreviewResult;

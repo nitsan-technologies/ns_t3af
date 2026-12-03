@@ -21,7 +21,7 @@ namespace NITSAN\NsT3AF\Mcp\Service;
 
 use NITSAN\NsT3AF\Mcp\Service\Backend\McpPromptTemplateRepository;
 
-/** DB prompt templates plus code-registered {@see \Mcp\Capability\Attribute\McpPrompt} handlers. */
+/** DB prompt templates plus code-registered {@see \Mcp\Server\Capability\Attribute\McpPrompt} handlers. */
 readonly class McpRegisteredPromptCounter
 {
     /**

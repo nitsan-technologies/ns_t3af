@@ -26,7 +26,7 @@ namespace NITSAN\NsT3AF\Mcp\Server;
 
 use const JSON_THROW_ON_ERROR;
 
-use Mcp\Exception\ToolCallException;
+use Mcp\Server\Exception\ToolCallException;
 use NITSAN\NsT3AF\Mcp\Logging\AuditLogger;
 use NITSAN\NsT3AF\Mcp\Service\Backend\McpPlaygroundService;
 use NITSAN\NsT3AF\Mcp\Service\Backend\McpToolLogService;

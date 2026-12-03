@@ -19,8 +19,8 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Mcp\Server;
 
-use Mcp\Capability\Registry\ElementReference;
-use Mcp\Capability\Registry\ReferenceHandlerInterface;
+use Mcp\Server\Capability\Registry\ElementReference;
+use Mcp\Server\Capability\Registry\ReferenceHandlerInterface;
 use NITSAN\NsT3AF\Mcp\Service\McpInvocationContext;
 use NITSAN\NsT3AF\Mcp\Tool\Workspace\WorkspaceSwitchTool;
 

@@ -19,7 +19,7 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Tests\Unit\Mcp\Prompt;
 
-use Mcp\Server;
+use Mcp\Server\Server;
 use NITSAN\NsT3AF\Mcp\Prompt\McpDynamicPromptRegistrar;
 use NITSAN\NsT3AF\Mcp\Service\Backend\McpPromptTemplateRepository;
 use NITSAN\NsT3AF\Mcp\Service\Backend\McpPromptTemplateService;
@@ -54,7 +54,7 @@ final class McpDynamicPromptRegistrarTest extends TestCase
         $registrar->register($builder);
 
         $server = $builder->build();
-        self::assertInstanceOf(\Mcp\Server::class, $server);
+        self::assertInstanceOf(\Mcp\Server\Server::class, $server);
 
         $rendered = McpDynamicPromptRegistrar::renderTemplateBody(
             'Brief {{brief}} on page {{pid}}',

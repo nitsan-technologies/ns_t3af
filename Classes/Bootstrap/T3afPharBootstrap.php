@@ -81,12 +81,12 @@ final class T3afPharBootstrap
 
     public static function isMcpVendorLoaded(): bool
     {
-        return class_exists(self::VENDOR_PREFIX . 'Mcp\\Capability\\Attribute\\McpTool', false);
+        return class_exists(self::VENDOR_PREFIX . 'Mcp\\Server\\Capability\\Attribute\\McpTool', false);
     }
 
     private static function registerMcpNamespaceAliases(): void
     {
-        if (!class_exists(self::VENDOR_PREFIX . 'Mcp\\Capability\\Attribute\\McpTool')) {
+        if (!class_exists(self::VENDOR_PREFIX . 'Mcp\\Server\\Capability\\Attribute\\McpTool')) {
             return;
         }
 

@@ -21,7 +21,7 @@ namespace NITSAN\NsT3AF\Mcp\Tool\Agent;
 
 use const JSON_THROW_ON_ERROR;
 
-use Mcp\Capability\Attribute\McpTool;
+use Mcp\Server\Capability\Attribute\McpTool;
 use NITSAN\NsT3AF\Agent\Contract\AgentActionCatalogInterface;
 use NITSAN\NsT3AF\Mcp\Attribute\McpToolIntent;
 use NITSAN\NsT3AF\Mcp\Attribute\McpToolSeverity;

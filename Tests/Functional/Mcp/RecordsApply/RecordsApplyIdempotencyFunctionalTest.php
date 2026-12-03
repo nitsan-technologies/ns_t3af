@@ -19,7 +19,7 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Tests\Functional\Mcp\RecordsApply;
 
-use Mcp\Exception\ToolCallException;
+use Mcp\Server\Exception\ToolCallException;
 use NITSAN\NsT3AF\Mcp\Service\RecordsApply\RecordsApplyIdempotency;
 use NITSAN\NsT3AF\Mcp\Service\RecordsApply\RecordsApplyService;
 use PHPUnit\Framework\Attributes\Test;

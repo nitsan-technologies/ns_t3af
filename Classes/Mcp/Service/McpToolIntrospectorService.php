@@ -19,7 +19,7 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Mcp\Service;
 
-use Mcp\Capability\Attribute\McpTool;
+use Mcp\Server\Capability\Attribute\McpTool;
 use NITSAN\NsT3AF\Mcp\Attribute\McpContentParam;
 use NITSAN\NsT3AF\Mcp\Attribute\McpNewsStorageTarget;
 use NITSAN\NsT3AF\Mcp\Attribute\McpParentPageTarget;

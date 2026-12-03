@@ -19,8 +19,8 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Mcp\Service;
 
-use Mcp\Capability\Discovery\DocBlockParser;
-use Mcp\Capability\Discovery\SchemaGenerator;
+use Mcp\Server\Capability\Discovery\DocBlockParser;
+use Mcp\Server\Capability\Discovery\SchemaGenerator;
 use NITSAN\NsT3AF\Mcp\Attribute\McpContentParam;
 use NITSAN\NsT3AF\Mcp\Attribute\McpNewsStorageTarget;
 use NITSAN\NsT3AF\Mcp\Attribute\McpParentPageTarget;

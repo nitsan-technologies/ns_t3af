@@ -126,7 +126,7 @@ readonly class McpServerMiddleware implements MiddlewareInterface
     }
 
     /**
-     * Builds the streamable HTTP transport (mcp/sdk ^0.9).
+     * Builds the streamable HTTP transport (mcp/sdk ^0.10).
      *
      * The SDK's default DnsRebindingProtectionMiddleware allow-list is localhost-only,
      * which rejects real site hosts. We pass an explicit middleware stack with this

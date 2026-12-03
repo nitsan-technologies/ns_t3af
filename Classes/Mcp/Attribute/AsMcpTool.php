@@ -23,7 +23,7 @@ namespace NITSAN\NsT3AF\Mcp\Attribute;
  * Class-level attribute that registers an MCP tool handler without implementing
  * {@see \NITSAN\NsT3AF\Mcp\Contract\McpToolHandlerInterface}.
  *
- * The {@code execute()} method must still carry {@see \Mcp\Capability\Attribute\McpTool}.
+ * The {@code execute()} method must still carry {@see \Mcp\Server\Capability\Attribute\McpTool}.
  */
 #[\Attribute(\Attribute::TARGET_CLASS)]
 final class AsMcpTool {}

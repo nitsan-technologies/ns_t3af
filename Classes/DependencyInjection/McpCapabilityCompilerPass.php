@@ -19,8 +19,8 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\DependencyInjection;
 
-use Mcp\Capability\Attribute\McpPrompt;
-use Mcp\Capability\Attribute\McpTool;
+use Mcp\Server\Capability\Attribute\McpPrompt;
+use Mcp\Server\Capability\Attribute\McpTool;
 use NITSAN\NsT3AF\Mcp\Attribute\AsMcpPrompt;
 use NITSAN\NsT3AF\Mcp\Attribute\AsMcpTool;
 use NITSAN\NsT3AF\Mcp\Contract\McpPromptHandlerInterface;

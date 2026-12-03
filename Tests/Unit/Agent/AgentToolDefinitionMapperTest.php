@@ -19,7 +19,7 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Tests\Unit\Agent;
 
-use Mcp\Capability\Attribute\Schema;
+use Mcp\Server\Capability\Attribute\Schema;
 use NITSAN\NsT3AF\Agent\Service\AgentToolDefinitionMapper;
 use NITSAN\NsT3AF\Mcp\Service\McpToolIntrospectorService;
 use PHPUnit\Framework\Attributes\Test;

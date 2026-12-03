@@ -23,7 +23,7 @@ namespace NITSAN\NsT3AF\Mcp\Contract;
  * Marker for MCP tool handlers auto-registered by {@see \NITSAN\NsT3AF\DependencyInjection\McpCapabilityCompilerPass}.
  *
  * Implement this interface in any extension, register the class as a DI service, and
- * annotate the {@code execute()} method with {@see \Mcp\Capability\Attribute\McpTool}.
+ * annotate the {@code execute()} method with {@see \Mcp\Server\Capability\Attribute\McpTool}.
  * The handler is collected via the {@code mcp.tool} tag and loaded by
  * {@see \NITSAN\NsT3AF\Mcp\Server\McpServerFactory} on the next container rebuild.
  *
