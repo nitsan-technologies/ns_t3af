@@ -860,8 +860,9 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
                 }
             }
         }
-        if ($toolName === 't3cs_reset_failed_queue_item' && self::asksToRetryFailedTraining($requestText)) {
-            $this->pinDatasourceId($arguments, $requestText, $context, false);
+        if ($toolName === 't3cs_reset_failed_queue_item' && (self::asksToRetryFailedTraining($requestText) || self::asksToResetAQueueItem($requestText))) {
+            // A source the editor named in quotes is the one: a guessed data id is replaced.
+            $this->pinDatasourceId($arguments, $requestText, $context, false, true);
             $body['arguments'] = $arguments;
         }
         if ($toolName === 't3as_predefined_questions_create') {
@@ -1073,9 +1074,18 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      * @param array<string, mixed> $arguments
      * @param array<string, mixed> $context
      */
-    private function pinDatasourceId(array &$arguments, string $requestText, array $context, bool $rename): void
+    private function pinDatasourceId(array &$arguments, string $requestText, array $context, bool $rename, bool $quotedNameOwnsIt = false): void
     {
         if ((int) ($arguments['dataId'] ?? 0) > 0) {
+            if (!$quotedNameOwnsIt || self::quotedNames($requestText) === []) {
+                return;
+            }
+            $named = $this->datasourceRows($context, true);
+            $uid = is_array($named) ? self::quotedSourceTarget($requestText, $named) : 0;
+            if ($uid > 0) {
+                $arguments['dataId'] = $uid;
+            }
+
             return;
         }
         $rows = $this->datasourceRows($context, $rename);
@@ -2591,6 +2601,35 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         }
 
         return preg_match('/\b(?:article|artikel|source|quelle|training|bot|chatbot|one|eintrag)\b/u', $text) === 1;
+    }
+
+    /**
+     * "Reset the queue item of 'X' that is Processing back to Pending": a reset request without the word "failed".
+     * Only used to find the source the editor named; the tool decides whether the item can be reset.
+     */
+    public static function asksToResetAQueueItem(string $message): bool
+    {
+        $text = mb_strtolower($message);
+        if (preg_match('/\b(?:translat\w*|übersetz\w*|uebersetz\w*)\b/u', $text) === 1) {
+            return false;
+        }
+        if (preg_match('/\b(?:reset|retry|requeue|re-queue|zurücksetzen|zuruecksetzen|erneut)\b/u', $text) !== 1) {
+            return false;
+        }
+
+        return preg_match('/\b(?:queue|items?|eintr\w+)\b/u', $text) === 1;
+    }
+
+    /**
+     * The one source whose name the editor wrote in quotes (exact name, any case); 0 when none or several match.
+     *
+     * @param list<array<string, mixed>> $sources
+     */
+    public static function quotedSourceTarget(string $text, array $sources): int
+    {
+        $ids = array_values(array_unique(self::matchingSourceIds($text, self::knownSources($sources))));
+
+        return count($ids) === 1 ? $ids[0] : 0;
     }
 
     public static function asksToRenameADatasource(string $message): bool

@@ -698,6 +698,40 @@ final class AgentQueueSourceChoiceTest extends TestCase
     }
 
     #[Test]
+    public function aResetOfAQueueItemIsRecognisedWithoutTheWordFailed(): void
+    {
+        foreach ([
+            "Reset the queue item of 'QA Gap Queue Src' that is currently Processing back to Pending.",
+            "Now reset one Pending item of 'QA Gap Queue Src'.",
+            "Retry the failed items of 'QA Gap Queue Src'",
+        ] as $message) {
+            self::assertTrue(AgentToolTurnProcessor::asksToResetAQueueItem($message), $message);
+        }
+        foreach ([
+            "Translate the queue item of 'Home'",
+            "Show the queue of 'QA Gap Queue Src'",
+            "Rename 'QA Gap Queue Src' to 'Docs'",
+        ] as $message) {
+            self::assertFalse(AgentToolTurnProcessor::asksToResetAQueueItem($message), $message);
+        }
+    }
+
+    #[Test]
+    public function aQuotedSourceNameOwnsTheResetNotAGuessedId(): void
+    {
+        $sources = [
+            ['uid' => 1, 'name' => 'Pages', 'type' => 'sitemap'],
+            ['uid' => 21, 'name' => 'QA Gap Queue Src', 'type' => 'text'],
+        ];
+
+        self::assertSame(21, AgentToolTurnProcessor::quotedSourceTarget("Reset the queue item of 'QA Gap Queue Src'", $sources));
+        self::assertSame(21, AgentToolTurnProcessor::quotedSourceTarget('Reset an item of "qa gap queue src"', $sources));
+        self::assertSame(0, AgentToolTurnProcessor::quotedSourceTarget("Reset an item of 'Unknown'", $sources));
+        self::assertSame(0, AgentToolTurnProcessor::quotedSourceTarget('Reset a queue item', $sources));
+        self::assertSame(0, AgentToolTurnProcessor::quotedSourceTarget("Reset 'Pages'", [...$sources, ['uid' => 2, 'name' => 'Pages', 'type' => 'text']]));
+    }
+
+    #[Test]
     public function aDescriptionAndAnIntervalInOneRequestKeepBoth(): void
     {
         $message = "Change the description of the data source 'QA Deep FAQ' to 'Updated by QA' and set its sync interval to daily.";
