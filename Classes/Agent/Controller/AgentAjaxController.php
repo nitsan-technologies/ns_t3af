@@ -44,6 +44,7 @@ use NITSAN\NsT3AF\Agent\Service\AgentRecordAttachmentResolver;
 use NITSAN\NsT3AF\Agent\Service\AgentRecordLabeler;
 use NITSAN\NsT3AF\Agent\Service\AgentRestoreRequest;
 use NITSAN\NsT3AF\Agent\Service\AgentSchedulerHandoff;
+use NITSAN\NsT3AF\Agent\Service\AgentSecretMasker;
 use NITSAN\NsT3AF\Agent\Service\AgentSessionPresenter;
 use NITSAN\NsT3AF\Agent\Service\AgentSettingsService;
 use NITSAN\NsT3AF\Agent\Service\AgentStarterBuilder;
@@ -1333,14 +1334,14 @@ final class AgentAjaxController
 
         return new JsonResponse([
             'ok' => true,
-            'messages' => $assistantMessages,
+            'messages' => AgentSecretMasker::maskReply($assistantMessages, $allMessages),
             'context' => $this->conversationSession->getContext(),
             'starters' => $this->buildStarters($turn['context']),
             'correlationId' => $correlationId,
             'session' => $this->activeSessionSummary($turn['context'], $user),
             'sessionTitle' => $sessionTitle,
             'credits' => $this->creditsStatus->status(),
-            'userMessage' => $turn['messages'][count($turn['messages']) - 1],
+            'userMessage' => AgentSecretMasker::maskMessages([$turn['messages'][count($turn['messages']) - 1]])[0],
         ]);
     }
 
@@ -1446,14 +1447,14 @@ final class AgentAjaxController
 
                 $this->emitSseEvent('done', [
                     'ok' => true,
-                    'messages' => $assistantMessages,
+                    'messages' => AgentSecretMasker::maskReply($assistantMessages, $allMessages),
                     'context' => $this->conversationSession->getContext(),
                     'starters' => $this->buildStarters($turn['context']),
                     'correlationId' => $correlationId,
                     'session' => $this->activeSessionSummary($turn['context'], $user),
                     'sessionTitle' => $sessionTitle,
                     'credits' => $this->creditsStatus->status(),
-                    'userMessage' => $turn['messages'][count($turn['messages']) - 1],
+                    'userMessage' => AgentSecretMasker::maskMessages([$turn['messages'][count($turn['messages']) - 1]])[0],
                 ]);
             } catch (\Throwable $exception) {
                 $this->emitSseEvent('error', [

@@ -1085,6 +1085,14 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         $uid = $rename
             ? self::datasourceRenameTarget($requestText, $rows)
             : self::trainingSourceTarget($requestText, $rows);
+        if ($uid === 0 && !$rename) {
+            // A source that was switched off keeps its failed items. Look for it only when no active source fits,
+            // so a name that matches one active source is not made ambiguous by a paused one.
+            $withInactive = $this->datasourceRows($context, true);
+            if (is_array($withInactive) && count($withInactive) > count($rows)) {
+                $uid = self::trainingSourceTarget($requestText, $withInactive);
+            }
+        }
         if ($uid > 0) {
             $arguments['dataId'] = $uid;
         }
