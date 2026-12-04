@@ -698,6 +698,39 @@ final class AgentQueueSourceChoiceTest extends TestCase
     }
 
     #[Test]
+    public function aDescriptionAndAnIntervalInOneRequestKeepBoth(): void
+    {
+        $message = "Change the description of the data source 'QA Deep FAQ' to 'Updated by QA' and set its sync interval to daily.";
+        $card = AgentToolTurnProcessor::directToolRequest($message);
+        self::assertSame('t3cs_save_datasource', $card['tool'] ?? '');
+        self::assertSame('update', $card['arguments']['operation'] ?? '');
+        self::assertSame('Updated by QA', $card['arguments']['description'] ?? '');
+        self::assertSame('daily', $card['arguments']['interval'] ?? '');
+        self::assertArrayNotHasKey('name', $card['arguments'] ?? []);
+
+        // No interval in the request: the card carries none.
+        $plain = AgentToolTurnProcessor::directToolRequest("Set the description of the data source 'QA Deep FAQ' to 'Updated by QA'.");
+        self::assertArrayNotHasKey('interval', $plain['arguments'] ?? []);
+    }
+
+    #[Test]
+    public function theNamedSyncIntervalIsReadOnlyWhenItIsUnambiguous(): void
+    {
+        self::assertSame('daily', AgentToolTurnProcessor::requestedSyncInterval('Set the sync interval of the source to daily'));
+        self::assertSame('hourly', AgentToolTurnProcessor::requestedSyncInterval('Sync the source every hour'));
+        self::assertSame('weekly', AgentToolTurnProcessor::requestedSyncInterval('Make the refresh weekly'));
+        self::assertSame('daily', AgentToolTurnProcessor::requestedSyncInterval('Quelle täglich synchronisieren'));
+        // A word inside a quoted name or description is not a schedule.
+        self::assertSame('', AgentToolTurnProcessor::requestedSyncInterval("Set the description of the data source 'X' to 'Daily news sync'."));
+        // A clock time, a cron, two words, or no sync wording stay with the model.
+        self::assertSame('', AgentToolTurnProcessor::requestedSyncInterval('Sync daily at 2 am'));
+        self::assertSame('', AgentToolTurnProcessor::requestedSyncInterval('Set the schedule to 0 3 * * *'));
+        self::assertSame('', AgentToolTurnProcessor::requestedSyncInterval('Sync daily or weekly'));
+        self::assertSame('', AgentToolTurnProcessor::requestedSyncInterval('Show me the daily report'));
+        self::assertSame('', AgentToolTurnProcessor::requestedSyncInterval('Sync the source now'));
+    }
+
+    #[Test]
     public function aNamedDescriptionAndSourceUsageStayOnThatSource(): void
     {
         $sources = [

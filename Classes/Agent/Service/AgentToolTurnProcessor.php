@@ -850,6 +850,15 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
                 $this->pinDatasourceId($arguments, $requestText, $context, true);
                 $body['arguments'] = $arguments;
             }
+            // The interval the editor named is sent as that word, whatever cron the model wrote.
+            $requestedInterval = self::requestedSyncInterval($requestText);
+            if ($requestedInterval !== '') {
+                $arguments = is_array($body['arguments'] ?? null) ? $body['arguments'] : $arguments;
+                if (trim((string) ($arguments['operation'] ?? '')) !== '') {
+                    $arguments['interval'] = $requestedInterval;
+                    $body['arguments'] = $arguments;
+                }
+            }
         }
         if ($toolName === 't3cs_reset_failed_queue_item' && self::asksToRetryFailedTraining($requestText)) {
             $this->pinDatasourceId($arguments, $requestText, $context, false);
@@ -1108,19 +1117,19 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             ];
         }
         if ($update['status'] === 'ask') {
-            return $this->sourceChoiceTurn($correlationId, 'agent.source.whichUpdate', 't3cs_save_datasource', $update['ids'], $rows, [
+            return $this->sourceChoiceTurn($correlationId, 'agent.source.whichUpdate', 't3cs_save_datasource', $update['ids'], $rows, self::withRequestedInterval([
                 'operation' => 'update',
                 'description' => $update['description'],
-            ]);
+            ], $requestText));
         }
         if ($update['status'] !== 'use') {
             return null;
         }
-        $arguments = [
+        $arguments = self::withRequestedInterval([
             'operation' => 'update',
             'dataId' => $update['dataId'],
             'description' => $update['description'],
-        ];
+        ], $requestText);
 
         return null;
     }
@@ -1143,7 +1152,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         if ($named > 0) {
             // "uid 3" names the source. Words in the sentence do not override it, and an unknown id is
             // answered by the "not found" check next.
-            $arguments = array_merge(['operation' => 'update', 'dataId' => $named], self::datasourceUsageFields($requestText));
+            $arguments = self::withRequestedInterval(array_merge(['operation' => 'update', 'dataId' => $named], self::datasourceUsageFields($requestText)), $requestText);
 
             return null;
         }
@@ -1151,7 +1160,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         $given = (int) ($arguments['dataId'] ?? 0);
         if ($update['status'] === 'ask' && $update['ids'] === [] && $given > 0 && isset(self::knownSources($rows)[$given])) {
             // No word names a source, so the source the model already chose on this site stays.
-            $arguments = array_merge(['operation' => 'update', 'dataId' => $given], self::datasourceUsageFields($requestText));
+            $arguments = self::withRequestedInterval(array_merge(['operation' => 'update', 'dataId' => $given], self::datasourceUsageFields($requestText)), $requestText);
 
             return null;
         }
@@ -1162,6 +1171,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
                     $pending[$field] = $update[$field];
                 }
             }
+            $pending = self::withRequestedInterval($pending, $requestText);
             if ($update['ids'] === []) {
                 $arguments = $pending;
                 $arguments['dataId'] = 0;
@@ -1181,6 +1191,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         if (array_key_exists('activate', $update)) {
             $arguments['activate'] = $update['activate'];
         }
+        $arguments = self::withRequestedInterval($arguments, $requestText);
 
         return null;
     }
@@ -2478,32 +2489,32 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
 
             return [
                 'tool' => 't3cs_save_datasource',
-                'arguments' => [
+                'arguments' => self::withRequestedInterval([
                     'operation' => 'update',
                     'dataId' => 0,
                     'description' => $description,
-                ],
+                ], $message),
             ];
         }
 
         if (self::asksToChangeDatasourceUsage($message, $history)) {
             return [
                 'tool' => 't3cs_save_datasource',
-                'arguments' => array_merge(
+                'arguments' => self::withRequestedInterval(array_merge(
                     ['operation' => 'update', 'dataId' => self::explicitDatasourceUid($message)],
                     self::datasourceUsageFields($message),
-                ),
+                ), $message),
             ];
         }
 
         if (self::asksToRenameADatasource($message)) {
             return [
                 'tool' => 't3cs_save_datasource',
-                'arguments' => [
+                'arguments' => self::withRequestedInterval([
                     'operation' => 'update',
                     'dataId' => self::explicitDatasourceUid($message),
                     'name' => self::renamedDatasourceName($message),
-                ],
+                ], $message),
             ];
         }
 
@@ -2663,6 +2674,55 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         }
 
         return preg_match('/\b(?:data\s*sources?|datasources?|datenquellen?)\b/u', $text) === 1;
+    }
+
+    /**
+     * The sync interval the editor named as daily, hourly or weekly, or an empty string.
+     * Quoted text (names, descriptions) is ignored. A request with a clock time, a cron, or two different words is left to the model.
+     */
+    public static function requestedSyncInterval(string $message): string
+    {
+        $text = mb_strtolower(trim((string) preg_replace('/[\'"“”„][^\'"“”„]+[\'"“”„]/u', ' ', $message)));
+        if ($text === '') {
+            return '';
+        }
+        if (preg_match('/\b(?:sync\w*|synchron\w*|interval\w*|schedul\w*|frequen\w*|refresh\w*|crawl\w*|re-?train\w*|update\s+rate|aktualisier\w*|intervall|rhythmus)\b/u', $text) !== 1) {
+            return '';
+        }
+        if (
+            preg_match('/\b(?:at|um|ab)\s+\d{1,2}(?::\d{2})?\b|\b\d{1,2}(?::\d{2})?\s*(?:am|pm|uhr|h)\b|(?:^|\s)[\d*\/,-]+\s+[\d*\/,-]+\s+[\d*\/,-]+\s+[\d*\/,-]+\s+[\d*\/,-]+(?:\s|$)/u', $text) === 1
+        ) {
+            return '';
+        }
+        $found = [];
+        $patterns = [
+            'daily' => '/\bdaily\b|\bevery\s+day\b|\bonce\s+a\s+day\b|\bt(?:ä|ae)glich\b|\bjeden\s+tag\b/u',
+            'hourly' => '/\bhourly\b|\bevery\s+hour\b|\bonce\s+an\s+hour\b|\bst(?:ü|ue)ndlich\b|\bjede\s+stunde\b/u',
+            'weekly' => '/\bweekly\b|\bevery\s+week\b|\bonce\s+a\s+week\b|\bw(?:ö|oe)chentlich\b|\bjede\s+woche\b/u',
+        ];
+        foreach ($patterns as $word => $pattern) {
+            if (preg_match($pattern, $text) === 1) {
+                $found[] = $word;
+            }
+        }
+
+        return count($found) === 1 ? $found[0] : '';
+    }
+
+    /**
+     * Adds the interval the editor named to the arguments of a data source save.
+     *
+     * @param array<string, mixed> $arguments
+     * @return array<string, mixed>
+     */
+    public static function withRequestedInterval(array $arguments, string $message): array
+    {
+        $interval = self::requestedSyncInterval($message);
+        if ($interval !== '') {
+            $arguments['interval'] = $interval;
+        }
+
+        return $arguments;
     }
 
     public static function datasourceDescriptionName(string $message): string
