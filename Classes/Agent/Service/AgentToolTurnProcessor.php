@@ -2326,7 +2326,35 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      */
     public static function chatbotSettingsNeedLicenceMessage(string $text, bool $chatbotToolLocked): bool
     {
-        return $chatbotToolLocked && self::asksForChatbotSettings($text);
+        return $chatbotToolLocked
+            && (self::asksForChatbotSettings($text) || self::asksAboutChatbotWhileLocked($text));
+    }
+
+    /**
+     * Only used while the chatbot tools are locked: a question about which chatbots exist, or a change to
+     * the chatbot's instructions, look or visibility, is the licence message. The model must not answer it
+     * with training data sources, AI Search settings or a menu path. A data-source, usage or AI Search
+     * request is not one of these.
+     */
+    public static function asksAboutChatbotWhileLocked(string $text): bool
+    {
+        $text = mb_strtolower($text);
+        if (preg_match('/\b(?:data\s*sources?|datasources?|datenquellen?|training|usage|analytics|statistic\w*|nutzung|questions?\s+(?:asked|answered)|fragen)\b/u', $text) === 1) {
+            return false;
+        }
+        // "Which AI chatbots are configured", "what bots do I have", "list the chatbots", "Welche Chatbots gibt es".
+        if (preg_match('/\b(?:which|what|welche\w*|how\s+many|wie\s+viele)\s+(?:(?:ai|ki)[\s-]*)?(?:chat-?)?bots\b/u', $text) === 1) {
+            return true;
+        }
+        if (preg_match('/\b(?:list|show|zeig\w*)\s+(?:me\s+|us\s+)?(?:all\s+|my\s+|our\s+|the\s+|alle\s+|meine\s+)?(?:(?:ai|ki)[\s-]*)?(?:chat-?)?bots\b/u', $text) === 1) {
+            return true;
+        }
+        // A change to the chatbot itself: it names the bot and a property of it.
+        $aboutBot = preg_match('/\b(?:(?:ai|ki)[\s-]*)?chat-?bots?\b|\b(?:the|our|my|den|der|die|unser\w*)\s+bot\b/u', $text) === 1;
+        $change = preg_match('/\b(?:change|set|update|hide|show|turn|enable|disable|make|rename|configure|edit|add|[äa]ndere\w*|setze\w*|aktualisier\w*|verstecke\w*|zeige\w*|aktivier\w*|deaktivier\w*)\b/u', $text) === 1;
+        $property = preg_match('/\b(?:instructions?|rules?|tone|greeting|welcome|colou?rs?|mobile|desktop|widget|position|language|avatar|title|persona|prompt|style|anweisung\w*|regel\w*|begr(?:ü|ue)(?:ß|ss)ung|farbe|sprache|mobil\w*|titel)\b/u', $text) === 1;
+
+        return $aboutBot && $change && $property;
     }
 
     /**

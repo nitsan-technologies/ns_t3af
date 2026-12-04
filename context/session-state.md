@@ -2,6 +2,14 @@
 
 *Living work log — update at end of each session. Historical detail from the pre-2026-06-08 monolithic AGENTS.md is preserved below.*
 
+## 2026-12-04 — Chatbot questions are the licence message while the chatbot tools are locked
+
+**Done:** While `t3ac_chatbot_settings_get` is locked (T3AC licence), a question about which chatbots exist ("Which AI chatbots are configured…", "what bots do I have", "list the chatbots", "Welche Chatbots gibt es?") and a change to the chatbot's instructions, look or visibility ("Change the chatbot instructions to…", "Hide the AI chatbot on mobile devices", colour, greeting, language, title) are answered with the licence message, as "Show the AI Chatbot settings" already was. Before, only "chatbot settings / configuration", a rename and a few behaviours (source links, visitor language, "tell the bot") matched, so the rest reached the model, which answered with training data sources, AI Search settings or a made-up menu path. New `AgentToolTurnProcessor::asksAboutChatbotWhileLocked()`, used by `chatbotSettingsNeedLicenceMessage()` (both callers, `AgentRunner::lockedChatbotReply` and `chatbotSettingsDetour`, pass locked = true). A message that names data sources, training, usage or analytics is not matched. A licensed chatbot is unchanged. Tests: `AgentLockedChatbotReplyTest`. QA retest on ai-agent14 with the licence invalid. ClickUp: 14zervyxjnv.
+
+**Last touched:** 2026-12-04
+
+---
+
 ## 2026-12-03 — "help" while a create card is open
 
 **Done:** "help" (and hilfe, menu, options, what can you do) after a create card that is still open answers with the capability list. Before, `planCarriedIntoTurn()` carried the card's open step into the short "help" turn, the end-of-turn gate blanked the answer, and `shouldPromptToContinue()` showed "I am not finished yet (… image …)". A help request now carries no plan; a short reply ("yes", "go on"), "help me create a page" and a continuation still carry it, so Apply and Cancel are unchanged. `withoutRepeatedDeclinedDrafts()` no longer forgets a declined create kind when the user message in between is a help request, so Cancel after "help" does not bring back a new "Create Page Content" card. Not changed: the wording of the capability overview (the tool already returns the Training data / AI Search / AI Chatbot lines and the licence lock; whether the model repeats them needs a QA retest). Tests: `AgentHelpWithOpenCardTest`. ClickUp: 14zervyxq6c.
