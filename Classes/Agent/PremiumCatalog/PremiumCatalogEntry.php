@@ -29,6 +29,8 @@ final readonly class PremiumCatalogEntry
 {
     /**
      * @param list<string> $searchTerms lowercase keywords (EN + DE) that identify this capability in free text
+     * @param list<string> $freeCoveredSearchTerms terms Free edition of this product already covers (empty = none)
+     * @param list<string> $proOnlySearchTerms terms that always need Premium even when Free is installed
      */
     public function __construct(
         public string $extensionKey,
@@ -37,7 +39,25 @@ final readonly class PremiumCatalogEntry
         public array $searchTerms,
         public string $infoUrlEn,
         public string $infoUrlDe,
+        public array $freeCoveredSearchTerms = [],
+        public array $proOnlySearchTerms = [],
+        public bool $upgradeFromFree = false,
     ) {}
+
+    public function asFreeUpgrade(): self
+    {
+        return new self(
+            extensionKey: $this->extensionKey,
+            label: 'T3AI Premium',
+            tagline: 'You are using T3AI Free. Please upgrade to T3AI Premium to use this feature.',
+            searchTerms: $this->proOnlySearchTerms !== [] ? $this->proOnlySearchTerms : $this->searchTerms,
+            infoUrlEn: $this->infoUrlEn,
+            infoUrlDe: $this->infoUrlDe,
+            freeCoveredSearchTerms: $this->freeCoveredSearchTerms,
+            proOnlySearchTerms: $this->proOnlySearchTerms,
+            upgradeFromFree: true,
+        );
+    }
 
     /** The product page in the editor's backend language ('de' or else English). */
     public function infoUrl(string $backendIsoCode): string

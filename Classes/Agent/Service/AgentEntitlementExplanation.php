@@ -128,6 +128,15 @@ final readonly class AgentEntitlementExplanation
      */
     public function buildNotPurchasedMessage(PremiumCatalogEntry $entry, ?BackendUserAuthentication $user = null): string
     {
+        $infoUrl = $entry->infoUrl($this->languageResolver->resolveBackendIsoCode($user));
+
+        if ($entry->upgradeFromFree) {
+            return implode("\n\n", [
+                $this->translator->translate('agent.entitlement.freeUpgradeLead'),
+                $this->translator->translate('agent.entitlement.notPurchasedHint', [$infoUrl]),
+            ]);
+        }
+
         $parts = [
             $this->translator->translate('agent.entitlement.notPurchasedLead', [$entry->label]),
         ];
@@ -136,7 +145,6 @@ final readonly class AgentEntitlementExplanation
             $parts[] = $entry->tagline;
         }
 
-        $infoUrl = $entry->infoUrl($this->languageResolver->resolveBackendIsoCode($user));
         $parts[] = $this->translator->translate('agent.entitlement.notPurchasedHint', [$infoUrl]);
 
         return implode("\n\n", $parts);
