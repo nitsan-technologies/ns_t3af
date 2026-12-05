@@ -1081,6 +1081,18 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      */
     private function pinDatasourceId(array &$arguments, string $requestText, array $context, bool $rename, bool $quotedNameOwnsIt = false): void
     {
+        if (!$rename) {
+            // Include inactive sources: failed items often sit on a switched-off source.
+            $withInactive = $this->datasourceRows($context, true);
+            if (is_array($withInactive)) {
+                $preferred = self::trainingSourceTarget($requestText, $withInactive);
+                if ($preferred > 0) {
+                    $arguments['dataId'] = $preferred;
+
+                    return;
+                }
+            }
+        }
         if ((int) ($arguments['dataId'] ?? 0) > 0) {
             if (!$quotedNameOwnsIt || self::quotedNames($requestText) === []) {
                 return;
@@ -1101,8 +1113,6 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             ? self::datasourceRenameTarget($requestText, $rows)
             : self::trainingSourceTarget($requestText, $rows);
         if ($uid === 0 && !$rename) {
-            // A source that was switched off keeps its failed items. Look for it only when no active source fits,
-            // so a name that matches one active source is not made ambiguous by a paused one.
             $withInactive = $this->datasourceRows($context, true);
             if (is_array($withInactive) && count($withInactive) > count($rows)) {
                 $uid = self::trainingSourceTarget($requestText, $withInactive);
@@ -2230,7 +2240,41 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             || str_contains($text, 'chatbot einstellungen')
             || str_contains($text, 'einstellungen des chatbots')
             || str_contains($text, 'einstellungen für den chatbot')
+            || self::asksToReadChatbotSettings($text)
             || self::messageChangesChatbotBehavior($text);
+    }
+
+    /**
+     * Questions about transcripts, answer language, greeting, colours — read via t3ac_chatbot_settings_get.
+     */
+    public static function asksToReadChatbotSettings(string $text): bool
+    {
+        $text = mb_strtolower($text);
+        if (str_contains($text, 'data source') || str_contains($text, 'datasource') || str_contains($text, 'datenquelle')) {
+            return false;
+        }
+        // "are the chat transcripts emailed?" often has no "chatbot"/"bot" word.
+        if (
+            preg_match('/\b(?:transcript\w*|transkript\w*)\b/u', $text) === 1
+            && preg_match('/\b(?:email(?:ed)?|e-mail|mail(?:ed)?)\b/u', $text) === 1
+        ) {
+            return true;
+        }
+        $aboutBot = preg_match('/\b(?:chat-?bots?|bot)\b|\b(?:the|our|my|unser\w*)\s+bot\b/u', $text) === 1;
+        if (!$aboutBot) {
+            return false;
+        }
+        if (preg_match('/\b(?:transcript\w*|email(?:ed)?|e-mail|transkript\w*)\b/u', $text) === 1) {
+            return true;
+        }
+        if (preg_match('/\b(?:what|which|welche\w*|in what)\s+language\b|\b(?:answer|antwort\w*)\s+in\b.{0,20}\blanguage\b|\bsprache\b/u', $text) === 1) {
+            return true;
+        }
+        if (preg_match('/\b(?:visitor(?:\'s|s)?|besucher\w*)\s+(?:language|sprache)\b/u', $text) === 1) {
+            return true;
+        }
+
+        return preg_match('/\b(?:welcome|greeting|begr(?:ü|ue)(?:ß|ss)ung|colour|color|farbe|position)\b/u', $text) === 1;
     }
 
     /**
@@ -2587,7 +2631,28 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             ];
         }
 
+        if (self::asksToReadChatbotSettings($message) && !self::asksWhatChatbotLearnsFrom($message)) {
+            return [
+                'tool' => 't3ac_chatbot_settings_get',
+                'arguments' => ['chatbotUid' => 0],
+            ];
+        }
+
+        if (self::asksWhatChatbotLearnsFrom($message)) {
+            return [
+                'tool' => 't3cs_list_datasources',
+                'arguments' => ['rootPageId' => 0, 'includeInactive' => 1],
+            ];
+        }
+
         if (self::asksAboutWrongChatbotAnswers($message) || self::asksAboutKnowledgeHealth($message)) {
+            return [
+                'tool' => 't3cs_training_summary',
+                'arguments' => ['rootPageId' => 0, 'dataId' => 0],
+            ];
+        }
+
+        if (self::asksWhyTrainingFailed($message)) {
             return [
                 'tool' => 't3cs_training_summary',
                 'arguments' => ['rootPageId' => 0, 'dataId' => 0],
@@ -2687,6 +2752,53 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         }
 
         return preg_match('/\b(?:everything|all|alle|alles)\b/u', $text) === 1;
+    }
+
+    /**
+     * "What does the chatbot learn from?" must list this site's real data sources, not a generic capability list.
+     */
+    public static function asksWhatChatbotLearnsFrom(string $message): bool
+    {
+        $text = mb_strtolower($message);
+        if (preg_match('/\b(?:ke_search|solr|elasticsearch)\b/u', $text) === 1) {
+            return false;
+        }
+        // A write about one named source is not "what does it learn from?".
+        if (
+            preg_match(
+                '/\b(?:change|set|update|rename|deactivate|disable|activate|enable|sync|retry|reset'
+                . '|description|beschreibung|interval|intervall)\b/u',
+                $text,
+            ) === 1
+        ) {
+            return false;
+        }
+        $asksList = preg_match(
+            '/\b(?:learn from|lernt von|learns from|know about|weiß über|weiss ueber|wissensquellen?)\b/u',
+            $text,
+        ) === 1
+            || preg_match('/\b(?:which|what|welche\w*|list|show|zeig\w*)\b.{0,40}\b(?:sources?|quellen?|datenquellen?)\b/u', $text) === 1
+            || preg_match('/\b(?:sources?|quellen?|datenquellen?)\b.{0,40}\b(?:learn|use[sd]?|lernt|nutzt)\b/u', $text) === 1;
+
+        if (!$asksList) {
+            return false;
+        }
+
+        return preg_match('/\b(?:bot|chatbot|search|suche|ki-suche|ai search|source|quelle)\b/u', $text) === 1;
+    }
+
+    /**
+     * "Which pages failed and why?" needs the training summary / Failed queue, not a guessed cause.
+     */
+    public static function asksWhyTrainingFailed(string $message): bool
+    {
+        $text = mb_strtolower($message);
+        if (preg_match('/\b(?:failed|fehlgeschlagen\w*|failure)\b/u', $text) !== 1) {
+            return false;
+        }
+
+        return preg_match('/\b(?:why|warum|weshalb|error|fehler|show|zeig\w*|which|welche\w*|pages?|seiten?)\b/u', $text) === 1
+            && preg_match('/\b(?:learn|training|bot|chatbot|queue|warteschlange|source|quelle)\b/u', $text) === 1;
     }
 
     /**
@@ -3252,13 +3364,91 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
     public static function trainingSourceTarget(string $text, array $sources): int
     {
         $known = self::knownSources($sources);
+        $only = self::onlyNamedSourceIds($text, $known);
+        if (count($only) === 1) {
+            return $only[0];
+        }
         $matches = self::matchingSourceIds($text, $known);
         if (count($matches) === 1) {
             return $matches[0];
         }
         $topic = self::topicSourceIds($text, $known);
+        $excluded = self::excludedSourceIds($text, $known);
+        if ($excluded !== []) {
+            $filtered = array_values(array_diff($topic, $excluded));
+            if (count($filtered) === 1) {
+                return $filtered[0];
+            }
+            if (count($filtered) > 1) {
+                $topic = $filtered;
+            }
+        }
 
         return count($topic) === 1 ? $topic[0] : 0;
+    }
+
+    /**
+     * "only the blush one" / "only retry the blush" picks that source when the name matches.
+     *
+     * @param array<int, array<string, mixed>> $known
+     * @return list<int>
+     */
+    public static function onlyNamedSourceIds(string $text, array $known): array
+    {
+        if (preg_match_all('/\bonly\s+(?:retry\s+|reset\s+)?(?:the\s+)?(\p{L}{3,})/iu', $text, $matches) < 1) {
+            return [];
+        }
+
+        return self::sourceIdsMatchingWords($known, $matches[1]);
+    }
+
+    /**
+     * "leave the engagement one alone" / "not the engagement" drops that source from a topic match.
+     *
+     * @param array<int, array<string, mixed>> $known
+     * @return list<int>
+     */
+    public static function excludedSourceIds(string $text, array $known): array
+    {
+        $words = [];
+        if (preg_match_all('/\b(?:leave|except|ohne)\s+(?:the\s+)?(\p{L}{3,})/iu', $text, $matches) >= 1) {
+            $words = array_merge($words, $matches[1]);
+        }
+        if (preg_match_all('/\bnot\s+(?:the\s+)?(\p{L}{3,})\b/iu', $text, $matches) >= 1) {
+            $words = array_merge($words, $matches[1]);
+        }
+        if ($words === []) {
+            return [];
+        }
+
+        return self::sourceIdsMatchingWords($known, $words);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $known
+     * @param list<string> $words
+     * @return list<int>
+     */
+    private static function sourceIdsMatchingWords(array $known, array $words): array
+    {
+        $ids = [];
+        foreach ($words as $word) {
+            $word = mb_strtolower(trim((string) $word));
+            if ($word === '' || in_array($word, ['the', 'one', 'alone', 'this', 'that', 'failed', 'retry', 'item'], true)) {
+                continue;
+            }
+            foreach ($known as $uid => $source) {
+                if (!is_array($source)) {
+                    continue;
+                }
+                $name = mb_strtolower(trim((string) ($source['name'] ?? '')));
+                if ($name !== '' && str_contains($name, $word)) {
+                    $ids[] = (int) $uid;
+                }
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 
     public static function chatbotGreetingText(string $message): string

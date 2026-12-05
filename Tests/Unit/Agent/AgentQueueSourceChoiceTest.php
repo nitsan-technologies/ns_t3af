@@ -745,6 +745,36 @@ final class AgentQueueSourceChoiceTest extends TestCase
     }
 
     #[Test]
+    public function learnFromFailedWhyAndChatbotReadsPickRealTools(): void
+    {
+        $learn = 'what does our chatbot actually learn from? just give me a quick list';
+        self::assertTrue(AgentToolTurnProcessor::asksWhatChatbotLearnsFrom($learn));
+        $learnPlan = AgentToolTurnProcessor::directToolRequest($learn);
+        self::assertSame('t3cs_list_datasources', $learnPlan['tool'] ?? null);
+        self::assertSame(1, (int) ($learnPlan['arguments']['includeInactive'] ?? 0));
+
+        $why = 'show me the pages that failed to learn and why';
+        self::assertTrue(AgentToolTurnProcessor::asksWhyTrainingFailed($why));
+        self::assertSame('t3cs_training_summary', AgentToolTurnProcessor::directToolRequest($why)['tool'] ?? null);
+
+        $sources = [
+            ['uid' => 11, 'name' => 'Maybelline blush types', 'type' => 'web_pages'],
+            ['uid' => 13, 'name' => 'Maybelline engagement', 'type' => 'web_pages'],
+        ];
+        $retry = 'two of our articles failed to load into the bot. please only retry the blush one, leave the engagement one alone';
+        self::assertSame('t3cs_reset_failed_queue_item', AgentToolTurnProcessor::directToolRequest($retry)['tool'] ?? null);
+        self::assertSame(11, AgentToolTurnProcessor::trainingSourceTarget($retry, $sources));
+
+        $transcript = 'are the chat transcripts emailed to anyone?';
+        self::assertTrue(AgentToolTurnProcessor::asksToReadChatbotSettings($transcript));
+        self::assertSame('t3ac_chatbot_settings_get', AgentToolTurnProcessor::directToolRequest($transcript)['tool'] ?? null);
+
+        $language = 'what language does our chatbot answer in?';
+        self::assertTrue(AgentToolTurnProcessor::asksToReadChatbotSettings($language));
+        self::assertSame('t3ac_chatbot_settings_get', AgentToolTurnProcessor::directToolRequest($language)['tool'] ?? null);
+    }
+
+    #[Test]
     public function aResetOfAQueueItemIsRecognisedWithoutTheWordFailed(): void
     {
         foreach ([

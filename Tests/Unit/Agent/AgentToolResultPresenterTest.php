@@ -501,10 +501,56 @@ final class AgentToolResultPresenterTest extends TestCase
 
         self::assertStringContainsString('AI Chatbot (uid 1) is active.', $presented['content']);
         self::assertStringContainsString('Welcome message', $presented['content']);
+        self::assertStringContainsString('Chat transcripts are not emailed.', $presented['content']);
         self::assertStringNotContainsString('critical', mb_strtolower($presented['content']));
         self::assertStringNotContainsString('model', mb_strtolower($presented['content']));
         self::assertStringNotContainsString('role', mb_strtolower($presented['content']));
         self::assertSame($presented['content'], $presented['summary']);
+    }
+
+    #[Test]
+    public function chatbotSettingsReadNamesTranscriptsAndVisitorLanguage(): void
+    {
+        $ai = $this->createMock(AiServiceInterface::class);
+        $ai->expects(self::never())->method('complete');
+        $presented = $this->createPresenter($ai)->present('t3ac_chatbot_settings_get', [
+            'operation' => 'get',
+            'chatbotUid' => 1,
+            'settings' => [
+                'uid' => 1,
+                'title' => 'AI Chatbot',
+                'active' => 1,
+                'first_message' => 'Hi',
+                'chatbot_language' => '0',
+                'answer_in_visitor_language' => 1,
+                'enable_email_transcript' => 1,
+                'email_transcript_from' => 'support@example.com',
+                'instructions' => '',
+            ],
+        ], true);
+
+        self::assertStringContainsString('visitor\'s language', $presented['content']);
+        self::assertStringNotContainsString('Default language id', $presented['content']);
+        self::assertStringContainsString('Chat transcript emails are switched on', $presented['content']);
+        self::assertStringContainsString('support@example.com', $presented['content']);
+        self::assertStringNotContainsString('not emailed', $presented['content']);
+    }
+
+    #[Test]
+    public function aFailedQueueRowIncludesTheErrorMessage(): void
+    {
+        $presented = $this->createPresenter()->present('t3cs_list_queue_items', [
+            'count' => 1,
+            'items' => [[
+                'uid' => 42,
+                'path' => '/makeup/blush',
+                'status' => 'Failed',
+                'errorMessage' => 'HTTP 404 while fetching the page',
+            ]],
+        ], true);
+
+        self::assertStringContainsString('/makeup/blush (Failed) [#42]', $presented['content']);
+        self::assertStringContainsString('HTTP 404 while fetching the page', $presented['content']);
     }
 
 

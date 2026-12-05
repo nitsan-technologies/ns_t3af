@@ -49,6 +49,10 @@ final class AgentPromptBuilderTrainingStateTest extends TestCase
             $prompt,
         );
         self::assertStringContainsString('never call that data source fully synced, up to date or ready', $prompt);
+        self::assertStringContainsString('what the chatbot or AI Search learns from', $prompt);
+        self::assertStringContainsString('Do not invent PDFs, news, ke_search, Solr or Elasticsearch', $prompt);
+        self::assertStringContainsString('quote the tool errorMessage', $prompt);
+        self::assertStringContainsString('whether transcripts are emailed', $prompt);
     }
 
     private function prompt(): string

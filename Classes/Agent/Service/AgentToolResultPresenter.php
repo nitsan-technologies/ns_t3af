@@ -566,6 +566,13 @@ final readonly class AgentToolResultPresenter
         if ($uid > 0) {
             $label .= ' [#' . $uid . ']';
         }
+        $error = trim((string) ($row['errorMessage'] ?? $row['error_message'] ?? ''));
+        if ($error !== '' && strcasecmp($status, 'Failed') === 0) {
+            if (mb_strlen($error) > 120) {
+                $error = rtrim(mb_substr($error, 0, 119)) . '…';
+            }
+            $label .= ' — ' . $error;
+        }
 
         return $label;
     }
@@ -939,8 +946,24 @@ final readonly class AgentToolResultPresenter
         if ($position !== '') {
             $parts[] = 'Position ' . $position . '.';
         }
-        if ($language !== '') {
-            $parts[] = 'Language id ' . $language . '.';
+        $visitorLanguage = $this->settingOn(
+            $settings['answer_in_visitor_language'] ?? $settings['answerInVisitorLanguage'] ?? 0,
+        );
+        if ($visitorLanguage) {
+            $parts[] = 'It answers in the visitor\'s language.';
+        } elseif ($language !== '') {
+            $parts[] = 'Default language id ' . $language . '.';
+        }
+        $transcripts = $this->settingOn(
+            $settings['enable_email_transcript'] ?? $settings['enableEmailTranscript'] ?? 0,
+        );
+        $transcriptFrom = trim((string) ($settings['email_transcript_from'] ?? $settings['emailTranscriptFrom'] ?? ''));
+        if ($transcripts) {
+            $parts[] = $transcriptFrom !== ''
+                ? 'Chat transcript emails are switched on (from address ' . $transcriptFrom . ').'
+                : 'Chat transcript emails are switched on.';
+        } else {
+            $parts[] = 'Chat transcripts are not emailed.';
         }
         $parts[] = $instructions === ''
             ? 'No instructions are set.'
