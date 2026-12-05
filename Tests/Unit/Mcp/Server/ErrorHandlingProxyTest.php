@@ -132,4 +132,26 @@ final class ErrorHandlingProxyTest extends TestCase
             self::assertStringContainsString('unexpected server error', (string) ($payload['error'] ?? ''));
         }
     }
+
+    #[Test]
+    public function aSafeFalMessageIsReturnedToTheClient(): void
+    {
+        $audit = $this->createMock(AuditLogger::class);
+        $toolLog = $this->createMock(McpToolLogService::class);
+        $inner = new class {
+            public function execute(): void
+            {
+                throw new \RuntimeException('Folder "mcpqa_ev" already exists.', 1320288991);
+            }
+        };
+
+        try {
+            (new ErrorHandlingProxy($inner, new NullLogger(), $audit, $toolLog, 'tool'))->__call('execute', []);
+            self::fail('Expected ToolCallException');
+        } catch (ToolCallException $exception) {
+            $payload = json_decode($exception->getMessage(), true);
+            self::assertIsArray($payload);
+            self::assertSame('Folder "mcpqa_ev" already exists.', $payload['error'] ?? null);
+        }
+    }
 }

@@ -2457,6 +2457,10 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
                 <source>Hidden</source>
                 <target>Versteckt</target>
             </trans-unit>
+            <trans-unit id="agent.field.disabled">
+                <source>Disabled</source>
+                <target>Deaktiviert</target>
+            </trans-unit>
             <trans-unit id="agent.field.contentType">
                 <source>Content type</source>
                 <target>Inhaltstyp</target>

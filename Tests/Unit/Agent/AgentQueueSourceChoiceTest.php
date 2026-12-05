@@ -214,6 +214,19 @@ final class AgentQueueSourceChoiceTest extends TestCase
                 ],
             ]]),
         );
+        self::assertSame(
+            [],
+            AgentToolTurnProcessor::appliedChangesInConversation([[
+                'role' => 'assistant',
+                'content' => 'Saved header.',
+                'meta' => [
+                    'type' => 'inline_draft',
+                    'changeId' => 'chg-1',
+                    'undone' => true,
+                    'draft' => ['applied' => true, 'editorLabel' => 'Changed header to Edited'],
+                ],
+            ]]),
+        );
         self::assertSame(8, AgentToolTurnProcessor::namedSyncDecision(
             'Sync that one now',
             [['uid' => 8, 'name' => 'Asus', 'type' => 'sitemap']],

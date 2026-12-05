@@ -63,6 +63,12 @@ readonly class AgentRecordLabeler
 
             return $label !== 'agent.field.hidden' ? $label : 'Hidden';
         }
+        // sys_redirect.disabled (and similar) ships as TCA "Enabled" while 1 means off.
+        if ($field === 'disabled') {
+            $label = $this->translator->translate('agent.field.disabled');
+
+            return $label !== 'agent.field.disabled' ? $label : 'Disabled';
+        }
 
         // tt_content CType and header_layout both ship as TCA "Type".
         if ($table === 'tt_content' && $field === 'CType') {

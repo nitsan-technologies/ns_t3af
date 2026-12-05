@@ -29,6 +29,7 @@ use NITSAN\NsT3AF\Mcp\Prompt\McpDynamicPromptRegistrar;
 use NITSAN\NsT3AF\Mcp\Server\Session\DatabaseSessionStore;
 use NITSAN\NsT3AF\Mcp\Service\Backend\McpToolLogService;
 use NITSAN\NsT3AF\Mcp\Service\McpInvocationContext;
+use NITSAN\NsT3AF\Mcp\Service\McpToolAccessGate;
 use NITSAN\NsT3AF\Mcp\Tool\Custom\McpCustomToolRegistrar;
 use NITSAN\NsT3AF\Mcp\Tool\Dynamic\NsT3afDynamicToolRegistrar;
 use NITSAN\NsT3AF\Settings\ExtensionSettingsService;
@@ -65,6 +66,7 @@ readonly class McpServerFactory
         private McpDynamicPromptRegistrar $dynamicPromptRegistrar,
         private McpServerToolRegistration $toolRegistration,
         private McpInvocationContext $invocationContext,
+        private McpToolAccessGate $toolAccessGate,
     ) {
         $config = $extensionSettingsService->getAll('ns_t3af');
         $sessionLifetime = $config['sessionLifetime'] ?? null;
@@ -119,6 +121,11 @@ readonly class McpServerFactory
 
             foreach ($this->tools as $tool) {
                 $attribute = $this->getMethodAttribute($tool, McpTool::class);
+                $toolName = is_string($attribute?->name) ? $attribute->name : '';
+                // Hide scheduler / redirect tools the editor must not see (tools/list + call).
+                if ($toolName !== '' && !$this->toolAccessGate->mayUseTool($toolName)) {
+                    continue;
+                }
                 $handler = [$tool::class, 'execute'];
                 $this->toolRegistration->addTool(
                     $builder,

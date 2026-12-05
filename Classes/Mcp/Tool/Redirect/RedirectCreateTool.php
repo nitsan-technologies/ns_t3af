@@ -35,6 +35,7 @@ use NITSAN\NsT3AF\Mcp\Service\McpRecordPlanService;
 use NITSAN\NsT3AF\Mcp\Tool\Result\ToolPlan;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
+use NITSAN\NsT3AF\Mcp\Service\McpToolAccessGate;
 use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
@@ -66,6 +67,7 @@ readonly class RedirectCreateTool implements McpNonAiToolInterface, McpPlannable
     public function __construct(
         private DataHandlerService $dataHandlerService,
         private McpRecordPlanService $recordPlanService,
+        private McpToolAccessGate $toolAccessGate,
     ) {}
 
     /**
@@ -73,6 +75,7 @@ readonly class RedirectCreateTool implements McpNonAiToolInterface, McpPlannable
      */
     public function plan(array $arguments): ToolPlan
     {
+        $this->toolAccessGate->assertMayUseTool('redirect_create');
         $data = [
             'pid' => (int) ($arguments['pid'] ?? 0),
             'source_host' => (string) ($arguments['sourceHost'] ?? ''),
@@ -127,6 +130,8 @@ readonly class RedirectCreateTool implements McpNonAiToolInterface, McpPlannable
         if (!ExtensionManagementUtility::isLoaded('redirects')) {
             return json_encode(['error' => 'cms-redirects extension is not installed'], JSON_THROW_ON_ERROR);
         }
+
+        $this->toolAccessGate->assertMayUseTool('redirect_create');
 
         $data = [
             'source_host' => $sourceHost,

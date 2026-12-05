@@ -33,6 +33,7 @@ use NITSAN\NsT3AF\Mcp\Enum\ToolSeverity;
 use NITSAN\NsT3AF\Mcp\Service\DataHandlerService;
 use NITSAN\NsT3AF\Mcp\Service\McpRecordPlanService;
 use NITSAN\NsT3AF\Mcp\Tool\Result\ToolPlan;
+use NITSAN\NsT3AF\Mcp\Service\McpToolAccessGate;
 use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 
 #[McpToolSeverity(ToolSeverity::Destructive)]
@@ -43,6 +44,7 @@ readonly class RedirectDeleteTool implements McpNonAiToolInterface, McpPlannable
     public function __construct(
         private DataHandlerService $dataHandlerService,
         private McpRecordPlanService $recordPlanService,
+        private McpToolAccessGate $toolAccessGate,
     ) {}
 
     /**
@@ -66,6 +68,8 @@ readonly class RedirectDeleteTool implements McpNonAiToolInterface, McpPlannable
         if (!ExtensionManagementUtility::isLoaded('redirects')) {
             return json_encode(['error' => 'cms-redirects extension is not installed'], JSON_THROW_ON_ERROR);
         }
+
+        $this->toolAccessGate->assertMayUseTool('redirect_delete');
 
         $this->dataHandlerService->deleteRecord(self::TABLE, $uid);
 

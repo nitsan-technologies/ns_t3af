@@ -33,6 +33,7 @@ use NITSAN\NsT3AF\Mcp\Enum\ToolSeverity;
 use NITSAN\NsT3AF\Mcp\Service\DataHandlerService;
 use NITSAN\NsT3AF\Mcp\Service\McpRecordPlanService;
 use NITSAN\NsT3AF\Mcp\Tool\Result\ToolPlan;
+use NITSAN\NsT3AF\Mcp\Service\McpToolAccessGate;
 use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 
 #[McpToolSeverity(ToolSeverity::Write)]
@@ -60,6 +61,7 @@ readonly class RedirectUpdateTool implements McpNonAiToolInterface, McpPlannable
     public function __construct(
         private DataHandlerService $dataHandlerService,
         private McpRecordPlanService $recordPlanService,
+        private McpToolAccessGate $toolAccessGate,
     ) {}
 
     /**
@@ -67,6 +69,7 @@ readonly class RedirectUpdateTool implements McpNonAiToolInterface, McpPlannable
      */
     public function plan(array $arguments): ToolPlan
     {
+        $this->toolAccessGate->assertMayUseTool('redirect_update');
         $fieldsRaw = (string) ($arguments['fields'] ?? '{}');
         /** @var array<string, mixed> $data */
         $data = json_decode($fieldsRaw, true, 512, JSON_THROW_ON_ERROR);
@@ -95,6 +98,8 @@ readonly class RedirectUpdateTool implements McpNonAiToolInterface, McpPlannable
         if (!ExtensionManagementUtility::isLoaded('redirects')) {
             return json_encode(['error' => 'cms-redirects extension is not installed'], JSON_THROW_ON_ERROR);
         }
+
+        $this->toolAccessGate->assertMayUseTool('redirect_update');
 
         /** @var array<string, mixed> $data */
         $data = json_decode($fields, true, 512, JSON_THROW_ON_ERROR);

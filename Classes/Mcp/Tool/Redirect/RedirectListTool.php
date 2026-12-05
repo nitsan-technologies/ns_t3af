@@ -29,6 +29,7 @@ use Mcp\Capability\Attribute\McpTool;
 use NITSAN\NsT3AF\Mcp\Attribute\McpToolSeverity;
 use NITSAN\NsT3AF\Mcp\Contract\McpNonAiToolInterface;
 use NITSAN\NsT3AF\Mcp\Enum\ToolSeverity;
+use NITSAN\NsT3AF\Mcp\Service\McpToolAccessGate;
 use NITSAN\NsT3AF\Mcp\Service\RecordService;
 use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 
@@ -48,7 +49,10 @@ readonly class RedirectListTool implements McpNonAiToolInterface
         'disabled',
     ];
 
-    public function __construct(private RecordService $recordService) {}
+    public function __construct(
+        private RecordService $recordService,
+        private McpToolAccessGate $toolAccessGate,
+    ) {}
 
     #[McpTool(
         name: 'redirect_list',
@@ -69,6 +73,8 @@ readonly class RedirectListTool implements McpNonAiToolInterface
         if (!ExtensionManagementUtility::isLoaded('redirects')) {
             return json_encode(['error' => 'cms-redirects extension is not installed'], JSON_THROW_ON_ERROR);
         }
+
+        $this->toolAccessGate->assertMayUseTool('redirect_list');
 
         /** @var array<string, array{operator: string, value: string}> $conditions */
         $conditions = [];

@@ -329,7 +329,7 @@ readonly class FileService
         $storage->renameFile($file, $newName);
     }
 
-    public function deleteFile(int $storageUid, string $fileIdentifier): void
+    public function deleteFile(int $storageUid, string $fileIdentifier, bool $force = false): void
     {
         $this->assertDestructiveAllowed();
         $storage = $this->getStorage($storageUid);
@@ -339,7 +339,37 @@ readonly class FileService
             throw new \RuntimeException('File not found: ' . $fileIdentifier, 1712002004);
         }
 
+        $usage = $this->countFileReferences((int) $file->getUid());
+        if ($usage > 0 && !$force) {
+            throw new \InvalidArgumentException(
+                sprintf(
+                    'File is used in %d place(s). Pass force=1 to delete anyway.',
+                    $usage,
+                ),
+                1790800010,
+            );
+        }
+
         $storage->deleteFile($file);
+    }
+
+    public function countFileReferences(int $fileUid): int
+    {
+        if ($fileUid <= 0) {
+            return 0;
+        }
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable('sys_file_reference');
+        $queryBuilder->getRestrictions()->removeAll();
+
+        return (int) $queryBuilder
+            ->count('uid')
+            ->from('sys_file_reference')
+            ->where(
+                $queryBuilder->expr()->eq('uid_local', $queryBuilder->createNamedParameter($fileUid, ParameterType::INTEGER)),
+                $queryBuilder->expr()->eq('deleted', $queryBuilder->createNamedParameter(0, ParameterType::INTEGER)),
+            )
+            ->executeQuery()
+            ->fetchOne();
     }
 
     public function moveDirectory(int $storageUid, string $directoryIdentifier, string $targetDirectoryPath): void

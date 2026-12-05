@@ -1667,6 +1667,19 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
     public static function appliedChangesInConversation(array $history): array
     {
         $saved = [];
+        $undoneChangeIds = [];
+        foreach ($history as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $meta = is_array($entry['meta'] ?? null) ? $entry['meta'] : [];
+            if (($meta['undone'] ?? false) === true) {
+                $changeId = trim((string) ($meta['changeId'] ?? ''));
+                if ($changeId !== '') {
+                    $undoneChangeIds[$changeId] = true;
+                }
+            }
+        }
         foreach ($history as $entry) {
             if (!is_array($entry)) {
                 continue;
@@ -1674,6 +1687,10 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             $meta = is_array($entry['meta'] ?? null) ? $entry['meta'] : [];
             $type = (string) ($meta['type'] ?? '');
             $draft = is_array($meta['draft'] ?? null) ? $meta['draft'] : [];
+            $changeId = trim((string) ($meta['changeId'] ?? $draft['changeId'] ?? ''));
+            if (($meta['undone'] ?? false) === true || ($changeId !== '' && isset($undoneChangeIds[$changeId]))) {
+                continue;
+            }
             if ($type === 'readback_result') {
                 $note = trim(AgentPromptBuilder::appliedRecordsNote($meta), ' .');
                 if (str_starts_with($note, 'Records: ')) {

@@ -50,26 +50,29 @@ readonly class FileDeleteTool implements McpFalStorageToolInterface, McpPlannabl
         $storageUid = (int) ($arguments['storageUid'] ?? 1);
         $fileIdentifier = (string) ($arguments['fileIdentifier'] ?? '');
 
+        $force = (int) ($arguments['force'] ?? 0) === 1;
+
         return $this->confirmationPlanBuilder->confirmation(
             'delete',
             'file_delete',
             '_delete',
             $fileIdentifier,
             'delete',
-            ['storageUid' => $storageUid, 'fileIdentifier' => $fileIdentifier],
+            ['storageUid' => $storageUid, 'fileIdentifier' => $fileIdentifier, 'force' => $force ? 1 : 0],
         );
     }
 
     #[McpTool(
         name: 'file_delete',
         description: 'Delete one named file by its identifier from a storage.'
+            . ' When the file is still referenced on a page, the delete is refused unless force=1.'
             . ' Images without alt text: call t3aa_list_files_missing_alt_text and show the list;'
             . ' do not mass-delete those files.',
     )]
-    public function execute(string $fileIdentifier, int $storageUid = 1): string
+    public function execute(string $fileIdentifier, int $storageUid = 1, int $force = 0): string
     {
         try {
-            $this->fileService->deleteFile($storageUid, $fileIdentifier);
+            $this->fileService->deleteFile($storageUid, $fileIdentifier, $force === 1);
 
             return json_encode(['fileIdentifier' => $fileIdentifier, 'deleted' => true], JSON_THROW_ON_ERROR);
         } catch (\Throwable $exception) {

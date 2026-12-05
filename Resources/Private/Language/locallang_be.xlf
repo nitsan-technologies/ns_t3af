@@ -1952,6 +1952,9 @@ Should I generate new suggestions? Nothing is replaced until you save one.</sour
       <trans-unit id="agent.field.hidden" resname="agent.field.hidden">
         <source>Hidden</source>
       </trans-unit>
+      <trans-unit id="agent.field.disabled" resname="agent.field.disabled">
+        <source>Disabled</source>
+      </trans-unit>
       <trans-unit id="agent.field.contentType" resname="agent.field.contentType">
         <source>Content type</source>
       </trans-unit>
