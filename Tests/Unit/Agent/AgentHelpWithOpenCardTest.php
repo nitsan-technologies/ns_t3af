@@ -64,13 +64,15 @@ final class AgentHelpWithOpenCardTest extends TestCase
     {
         $history = self::historyWithOpenCard();
 
-        foreach (['help', 'Help', 'hilfe', 'menu', 'what can you do'] as $message) {
+        foreach (['help', 'Help', 'hilfe', 'menu', 'what can you do', "hi, I'm new here. what can you do?"] as $message) {
             $plan = self::carriedPlan($message, $history);
 
             self::assertSame([], $plan, $message);
+            self::assertTrue(AgentRunner::isHelpRequest($message), $message);
             self::assertFalse(AgentPromptBuilder::hasBlockingRemainingWork($history, $plan, $message), $message);
             self::assertFalse(AgentRunner::shouldPromptToContinue($history, $plan, $message, ['explain_capabilities']), $message);
         }
+        self::assertFalse(AgentRunner::isHelpRequest('help me create a page'));
     }
 
     #[Test]

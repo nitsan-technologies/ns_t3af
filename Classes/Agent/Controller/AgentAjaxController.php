@@ -1123,12 +1123,8 @@ final class AgentAjaxController
 
         $latest = AgentRestoreRequest::latestAppliedChange($messages);
         if ($latest === null) {
-            return $this->restoreReply(
-                $messages,
-                AgentRestoreRequest::conversationHasChange($messages)
-                    ? $this->undoButtonHint()
-                    : $this->nothingChangedReply(),
-            );
+            // Already-undone history still has changeIds; there is nothing left to undo.
+            return $this->restoreReply($messages, $this->nothingChangedReply());
         }
         if ($latest['undoable'] === false) {
             return $this->restoreReply($messages, $this->cannotUndoReply());
@@ -1178,16 +1174,6 @@ final class AgentAjaxController
             'assistant' => array_slice($messages, -1),
             'all' => $messages,
         ];
-    }
-
-    private function undoButtonHint(): string
-    {
-        $hint = $this->translator->translate('agent.undo.useButton');
-        if ($hint === '' || $hint === 'agent.undo.useButton') {
-            return 'Use the Undo button on the applied change to put the old text back.';
-        }
-
-        return $hint;
     }
 
     private function nothingChangedReply(): string

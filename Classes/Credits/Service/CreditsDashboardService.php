@@ -206,6 +206,7 @@ final class CreditsDashboardService
         return match ($exception->errorCode) {
             CreditsApiErrorCodes::RATE_LIMITED,
             CreditsApiErrorCodes::NETWORK_ERROR,
+            CreditsApiErrorCodes::CLIENT_TIMEOUT,
             CreditsApiErrorCodes::INVALID_RESPONSE,
             CreditsApiErrorCodes::INTERNAL_ERROR,
             CreditsApiErrorCodes::UPSTREAM_AI_ERROR,

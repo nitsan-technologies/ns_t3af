@@ -155,9 +155,12 @@ final readonly class AgentToolResultPresenter
             || $toolName === 't3cs_usage_analytics_summary'
             || $toolName === 't3ac_chatbot_list'
             || $toolName === 't3ac_chatbot_settings_get'
+            || $toolName === 'scheduler_get'
+            || $toolName === 'scheduler_list'
         ) {
             // The sync sentence is the tool's scope and source. A model summary can name a different source.
             // Search / chatbot reads answer from the saved fields, not a second model call.
+            // Scheduler timestamps must stay as real UTC dates — an LLM invents wrong days from Unix times.
             $allowLlmSummary = false;
         }
         if (
@@ -819,6 +822,13 @@ final readonly class AgentToolResultPresenter
             }
         }
 
+        if ($toolName === 'scheduler_get') {
+            $scheduler = $this->schedulerGetContent($details);
+            if ($scheduler !== null) {
+                return $scheduler;
+            }
+        }
+
         if ($toolName === 't3aa_list_files_missing_alt_text') {
             $total = $this->primaryCountFromFacts($facts) ?? 0;
             if ($total === 0) {
@@ -1028,6 +1038,58 @@ final readonly class AgentToolResultPresenter
     private function settingOn(mixed $value): bool
     {
         return $value === 1 || $value === '1' || $value === true;
+    }
+
+    /**
+     * Real scheduler run times as UTC dates. Unix timestamps must never go to the model for formatting.
+     */
+    private function schedulerGetContent(mixed $details): ?string
+    {
+        if (!is_array($details) || isset($details['error'])) {
+            return null;
+        }
+        $uid = (int) ($details['uid'] ?? 0);
+        $description = trim((string) ($details['description'] ?? ''));
+        $taskType = trim((string) ($details['tasktype'] ?? ''));
+        $disabled = ($details['disable'] ?? 0) === 1 || ($details['disable'] ?? false) === true;
+        $next = $this->formatUnixUtc((int) ($details['nextexecution'] ?? 0));
+        $last = $this->formatUnixUtc((int) ($details['lastexecution_time'] ?? 0));
+        $failed = trim((string) ($details['lastexecution_failure'] ?? ''));
+
+        $parts = [];
+        $title = $description !== '' ? $description : ($taskType !== '' ? $taskType : 'Scheduler task');
+        $parts[] = $uid > 0
+            ? sprintf('%s (uid %d) is %s.', $title, $uid, $disabled ? 'disabled' : 'enabled')
+            : sprintf('%s is %s.', $title, $disabled ? 'disabled' : 'enabled');
+        if ($taskType !== '' && $description !== '') {
+            $parts[] = 'Type ' . $taskType . '.';
+        }
+        $parts[] = $next !== null
+            ? 'Next run ' . $next . '.'
+            : 'No next run is scheduled.';
+        $parts[] = $last !== null
+            ? 'Last run ' . $last . '.'
+            : 'It has not run yet.';
+        if ($failed !== '') {
+            $parts[] = 'Last run failed: ' . $failed . '.';
+        }
+
+        return implode(' ', $parts);
+    }
+
+    private function formatUnixUtc(int $timestamp): ?string
+    {
+        if ($timestamp <= 0) {
+            return null;
+        }
+
+        try {
+            return (new \DateTimeImmutable('@' . $timestamp))
+                ->setTimezone(new \DateTimeZone('UTC'))
+                ->format('Y-m-d H:i:s') . ' UTC';
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**

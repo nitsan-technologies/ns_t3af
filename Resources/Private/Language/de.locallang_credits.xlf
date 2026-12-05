@@ -91,6 +91,10 @@
                 <source>Could not reach the T3Planet Credits API. Check the API base URL in extension settings and your network connection.</source>
                 <target>Could not reach the T3Planet Credits API. Check the API base URL in extension settings and your network connection.</target>
             </trans-unit>
+            <trans-unit id="credits.api.error.client_timeout">
+                <source>T3Planet Credits did not answer in time. Try again, or raise the query analysis timeout in AI Search / Training settings if this happens often.</source>
+                <target>T3Planet Credits did not answer in time. Try again, or raise the query analysis timeout in AI Search / Training settings if this happens often.</target>
+            </trans-unit>
             <trans-unit id="credits.api.error.invalid_response">
                 <source>T3Planet Credits returned an invalid response. Check the API base URL and server logs.</source>
                 <target>T3Planet Credits returned an invalid response. Check the API base URL and server logs.</target>

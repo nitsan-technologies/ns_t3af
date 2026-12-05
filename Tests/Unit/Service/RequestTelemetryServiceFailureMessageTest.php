@@ -95,6 +95,19 @@ final class RequestTelemetryServiceFailureMessageTest extends TestCase
         self::assertSame('The AI request failed.', $this->userMessage());
     }
 
+    public function testLogFailureUsesClientTimeoutMessageAndCode(): void
+    {
+        $this->log(new CreditsApiException(
+            'client_timeout',
+            0,
+            'T3Planet Credits did not answer within 4 s.',
+            ['timeout_seconds' => 4],
+        ));
+
+        self::assertSame('T3Planet Credits did not answer within 4 s.', $this->userMessage());
+        self::assertSame('client_timeout', $this->captured['error_code'] ?? null);
+    }
+
     public function testLogFailureKeepsGenericTextWhenLanguageServiceIsMissing(): void
     {
         unset($GLOBALS['LANG']);

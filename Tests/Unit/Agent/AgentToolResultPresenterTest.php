@@ -595,4 +595,29 @@ final class AgentToolResultPresenterTest extends TestCase
         self::assertStringNotContainsString('fully completed', mb_strtolower($presented['content']));
     }
 
+    #[Test]
+    public function schedulerGetFormatsUnixTimestampsAsUtcDatesWithoutLlm(): void
+    {
+        $ai = $this->createMock(AiServiceInterface::class);
+        $ai->expects(self::never())->method('complete');
+
+        $presented = $this->createPresenter($ai)->present('scheduler_get', [
+            'uid' => 1,
+            'description' => 'Indexer',
+            'tasktype' => 'TYPO3\\CMS\\Scheduler\\Task\\CachingFrameworkGarbageCollectionTask',
+            'disable' => 0,
+            'nextexecution' => 1793169000,
+            'lastexecution_time' => 1793167623,
+            'lastexecution_failure' => '',
+        ], true);
+
+        self::assertStringContainsString('Indexer (uid 1) is enabled.', $presented['content']);
+        // Same Unix values as the QA ticket; formatted as real UTC (not invented June 2027).
+        self::assertStringContainsString('Next run 2026-10-28 06:30:00 UTC.', $presented['content']);
+        self::assertStringContainsString('Last run 2026-10-28 06:07:03 UTC.', $presented['content']);
+        self::assertStringNotContainsString('2027', $presented['content']);
+        self::assertStringNotContainsString('placeholder', mb_strtolower($presented['content']));
+        self::assertSame($presented['content'], $presented['summary']);
+    }
+
 }

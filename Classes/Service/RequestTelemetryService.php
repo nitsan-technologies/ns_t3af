@@ -486,6 +486,12 @@ final class RequestTelemetryService
 
     private function normalizeErrorCode(\Throwable $error): string
     {
+        for ($current = $error; $current !== null; $current = $current->getPrevious()) {
+            if ($current instanceof CreditsApiException && $current->errorCode !== '') {
+                return $current->errorCode;
+            }
+        }
+
         $code = (int) $error->getCode();
         if ($code !== 0) {
             return (string) $code;
@@ -526,7 +532,18 @@ final class RequestTelemetryService
             if (!in_array($current->errorCode, [
                 CreditsApiErrorCodes::RATE_LIMITED,
                 CreditsApiErrorCodes::CONCURRENCY_LIMIT,
-            ], true) || ($GLOBALS['LANG'] ?? null) === null) {
+                CreditsApiErrorCodes::CLIENT_TIMEOUT,
+            ], true)) {
+                return null;
+            }
+            if ($current->errorCode === CreditsApiErrorCodes::CLIENT_TIMEOUT) {
+                $message = trim($current->getMessage());
+
+                return $message !== '' && $message !== $current->errorCode
+                    ? $message
+                    : 'T3Planet Credits did not answer in time.';
+            }
+            if (($GLOBALS['LANG'] ?? null) === null) {
                 return null;
             }
 

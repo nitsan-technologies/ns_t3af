@@ -33,6 +33,7 @@ use NITSAN\NsT3AF\Credits\CreditsApiErrorCodes;
 use NITSAN\NsT3AF\Credits\Exception\CreditsApiException;
 use NITSAN\NsT3AF\Credits\Exception\CreditsContentRemovedException;
 use NITSAN\NsT3AF\Credits\Exception\InsufficientCreditsException;
+use NITSAN\NsT3AF\Credits\Service\CreditsApiErrorMessageResolver;
 use NITSAN\NsT3AF\Mcp\Enum\ToolSeverity;
 use NITSAN\NsT3AF\Mcp\Tool\Agent\AskClarificationTool;
 use Symfony\AI\Agent\Agent;
@@ -404,6 +405,7 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         if (
             $finalText !== ''
             && !$permissionRefused
+            && !self::isHelpRequest($userMessage)
             && AgentPromptBuilder::hasBlockingRemainingWork($historyMessages, $workPlan, $requestForGate)
         ) {
             $finalText = '';
@@ -444,7 +446,10 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         if ($nlContent === '') {
             if ($permissionRefused) {
                 $nlContent = $this->translator->translate('agent.turn.notAllowed');
-            } elseif (self::shouldPromptToContinue($historyMessages, $workPlan, $requestForGate, $state->executedTools)) {
+            } elseif (
+                !self::isHelpRequest($userMessage)
+                && self::shouldPromptToContinue($historyMessages, $workPlan, $requestForGate, $state->executedTools)
+            ) {
                 $nlContent = $this->translator->translate('agent.turn.stepsStillOpen');
             } else {
                 $nlContent = $this->translator->translate('agent.turn.emptyModelReply');
@@ -809,6 +814,18 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
             };
             if ($key !== null) {
                 return $this->translator->translate($key);
+            }
+            if ($exception->errorCode === CreditsApiErrorCodes::CLIENT_TIMEOUT) {
+                $timeout = trim($exception->getMessage());
+
+                return $timeout !== '' && $timeout !== $exception->errorCode
+                    ? $timeout
+                    : $this->translator->translate('agent.turn.timeout');
+            }
+            // Prefer the credits XLF text so admins never see a raw API code (token_ip_mismatch, …).
+            $friendly = (new CreditsApiErrorMessageResolver())->resolve($exception);
+            if ($friendly !== '' && $friendly !== $exception->errorCode) {
+                return $friendly;
             }
         }
 
@@ -2757,8 +2774,25 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
     public static function isHelpRequest(string $message): bool
     {
         $plain = self::plainReply($message);
+        if ($plain === '') {
+            return false;
+        }
+        // "help me create a page" is a create request, not a capability overview.
+        if (preg_match('/\b(?:help me|hilf(?:e)? mir)\b.{0,60}\b(?:create|add|make|write|update|delete|erstell|schreib|hinzuf|l(?:ö|oe)sch)/iu', $message) === 1) {
+            return false;
+        }
+        if (in_array($plain, self::englishHelpPhrases(), true) || in_array($plain, self::germanHelpPhrases(), true)) {
+            return true;
+        }
+        // "hi, I'm new here. what can you do?" still means the capability overview.
+        if (preg_match(
+            '/\b(?:what can you do(?: here)?|can you help me|how can you help|was kannst du(?: tun)?|wie kannst du helfen)\s*$/iu',
+            $plain,
+        ) === 1) {
+            return true;
+        }
 
-        return in_array($plain, self::englishHelpPhrases(), true) || in_array($plain, self::germanHelpPhrases(), true);
+        return preg_match('/^(?:help|hilfe|menu|options)(?:\s+bitte)?$/iu', $plain) === 1;
     }
 
     /**
@@ -2766,7 +2800,11 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
      */
     public static function helpReplyLanguageInstruction(string $message): string
     {
-        if (in_array(self::plainReply($message), self::germanHelpPhrases(), true)) {
+        $plain = self::plainReply($message);
+        if (
+            in_array($plain, self::germanHelpPhrases(), true)
+            || preg_match('/\b(?:was kannst du(?: tun)?|wie kannst du helfen|hilfe)\b/iu', $plain) === 1
+        ) {
             return 'For this capability answer only, reply in German and address the editor formally (Sie). This overrides the reply-language rule above.';
         }
 
