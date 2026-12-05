@@ -450,4 +450,61 @@ final class AgentToolResultPresenterTest extends TestCase
         self::assertStringNotContainsString('July', $presented['content']);
         self::assertStringNotContainsString('August', $presented['content']);
     }
+
+    #[Test]
+    public function chatbotListNamesEachBot(): void
+    {
+        $ai = $this->createMock(AiServiceInterface::class);
+        $ai->expects(self::never())->method('complete');
+        $presented = $this->createPresenter($ai)->present('t3ac_chatbot_list', [
+            'total' => 1,
+            'summary' => '1 chatbot(s), 1 on the site of page 1.',
+            'items' => [
+                [
+                    'chatbotUid' => 1,
+                    'title' => 'AI Chatbot',
+                    'active' => true,
+                    'siteRootPageId' => 1,
+                    'onThisSite' => true,
+                ],
+            ],
+        ], true);
+
+        self::assertStringContainsString('AI Chatbot (uid 1) – active', $presented['content']);
+        self::assertStringContainsString('this site', $presented['content']);
+        self::assertSame($presented['content'], $presented['summary']);
+    }
+
+    #[Test]
+    public function chatbotSettingsReadSkipsLegacyCriticalFields(): void
+    {
+        $ai = $this->createMock(AiServiceInterface::class);
+        $ai->expects(self::never())->method('complete');
+        $presented = $this->createPresenter($ai)->present('t3ac_chatbot_settings_get', [
+            'operation' => 'get',
+            'chatbotUid' => 1,
+            'settings' => [
+                'uid' => 1,
+                'title' => 'AI Chatbot',
+                'active' => 1,
+                'first_message' => 'Hi, how can I help you?',
+                'color' => '#1a73e8',
+                'position' => 'right',
+                'chatbot_language' => '0',
+                'chatbot_root_page' => 1,
+                'instructions' => '',
+                'model' => '',
+                'role' => '',
+                'root_page' => 0,
+            ],
+        ], true);
+
+        self::assertStringContainsString('AI Chatbot (uid 1) is active.', $presented['content']);
+        self::assertStringContainsString('Welcome message', $presented['content']);
+        self::assertStringNotContainsString('critical', mb_strtolower($presented['content']));
+        self::assertStringNotContainsString('model', mb_strtolower($presented['content']));
+        self::assertStringNotContainsString('role', mb_strtolower($presented['content']));
+        self::assertSame($presented['content'], $presented['summary']);
+    }
+
 }

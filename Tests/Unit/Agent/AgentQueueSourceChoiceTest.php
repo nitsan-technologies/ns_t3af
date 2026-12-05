@@ -396,6 +396,20 @@ final class AgentQueueSourceChoiceTest extends TestCase
         self::assertNull(AgentToolTurnProcessor::qaAnswersCreateRequest('Add these answers to QA RUALL FAQ'));
     }
 
+
+    #[Test]
+    public function proseAnswerForTheBotCreatesAQaSource(): void
+    {
+        $message = "Customers keep asking about shipping. Please add an answer for the bot: we ship to Germany and Austria within 3 days. Name it QA Real Shipping";
+        $request = AgentToolTurnProcessor::qaAnswersCreateRequest($message);
+        self::assertSame('t3cs_save_datasource', $request['tool'] ?? null);
+        self::assertSame('qa', $request['arguments']['type'] ?? null);
+        self::assertSame('QA Real Shipping', $request['arguments']['name'] ?? null);
+        self::assertSame('chatbot', $request['arguments']['usageType'] ?? null);
+        self::assertStringContainsString('Germany and Austria', (string) ($request['arguments']['qaPairs'] ?? ''));
+        self::assertSame('t3cs_save_datasource', AgentToolTurnProcessor::directToolRequest($message)['tool'] ?? null);
+    }
+
     #[Test]
     public function aNamedSourceStaysScopeOne(): void
     {

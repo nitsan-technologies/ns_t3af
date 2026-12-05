@@ -1800,6 +1800,9 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         $name = self::namedDatasourceTitle($text);
         $pairs = self::qaPairsFromQaLines($text);
         if ($pairs === []) {
+            $pairs = self::qaPairFromProseBotAnswer($text);
+        }
+        if ($pairs === []) {
             return null;
         }
         $lower = mb_strtolower($text);
@@ -1809,6 +1812,8 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             || str_contains($lower, 'fuer den bot')
             || str_contains($lower, 'add these answers')
             || str_contains($lower, 'add the answers')
+            || str_contains($lower, 'add an answer')
+            || str_contains($lower, 'an answer for the bot')
             || str_contains($lower, 'diese antworten');
         if (!$forTheBot) {
             return null;
@@ -1856,6 +1861,46 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         }
 
         return $pairs;
+    }
+
+    /**
+     * Free-form "add an answer for the bot: …" without Q:/A: lines still belongs on a Q&A source.
+     *
+     * @return list<array{q: string, a: string}>
+     */
+    public static function qaPairFromProseBotAnswer(string $text): array
+    {
+        $stripped = self::withoutTrailingDatasourceName($text);
+        if (
+            preg_match(
+                '/\b(?:add\s+(?:an\s+)?answer|an\s+answer)\s+for\s+the\s+(?:chat)?bot\s*[:\-–]\s*(.+)$/isu',
+                $stripped,
+                $match,
+            ) !== 1
+            && preg_match(
+                '/\b(?:antwort)\s+für\s+den\s+(?:chat)?bot\s*[:\-–]\s*(.+)$/isu',
+                $stripped,
+                $match,
+            ) !== 1
+        ) {
+            return [];
+        }
+        $answer = trim((string) ($match[1] ?? ''));
+        $answer = trim($answer, " \t.\"'");
+        if ($answer === '' || mb_strlen($answer) < 3) {
+            return [];
+        }
+        $question = 'Customer question';
+        if (preg_match('/\basking about\s+([^.,;?!]+)/iu', $text, $about) === 1) {
+            $topic = trim((string) $about[1]);
+            if ($topic !== '') {
+                $question = 'About ' . $topic;
+            }
+        } elseif (preg_match('/\b(?:how long|when|what|where|do you|can you)[^?\n]{0,80}\?/iu', $text, $asked) === 1) {
+            $question = trim((string) $asked[0]);
+        }
+
+        return [['q' => $question, 'a' => $answer]];
     }
 
     public static function withoutTrailingDatasourceName(string $text): string

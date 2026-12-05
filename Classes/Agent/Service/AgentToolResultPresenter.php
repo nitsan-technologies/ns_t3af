@@ -149,9 +149,15 @@ final readonly class AgentToolResultPresenter
             && isset($details['summary'])
             && is_string($details['summary'])
             && trim($details['summary']) !== '';
-        if ($toolName === 't3cs_sync_datasource' || $toolName === 't3as_search_settings_get' || $toolName === 't3cs_usage_analytics_summary') {
+        if (
+            $toolName === 't3cs_sync_datasource'
+            || $toolName === 't3as_search_settings_get'
+            || $toolName === 't3cs_usage_analytics_summary'
+            || $toolName === 't3ac_chatbot_list'
+            || $toolName === 't3ac_chatbot_settings_get'
+        ) {
             // The sync sentence is the tool's scope and source. A model summary can name a different source.
-            // Search settings answer from the saved fields, not a second model call.
+            // Search / chatbot reads answer from the saved fields, not a second model call.
             $allowLlmSummary = false;
         }
         if (
@@ -785,6 +791,20 @@ final readonly class AgentToolResultPresenter
             }
         }
 
+        if ($toolName === 't3ac_chatbot_list') {
+            $list = $this->chatbotListContent($details);
+            if ($list !== null) {
+                return $list;
+            }
+        }
+
+        if ($toolName === 't3ac_chatbot_settings_get') {
+            $chatbot = $this->chatbotSettingsContent($details);
+            if ($chatbot !== null) {
+                return $chatbot;
+            }
+        }
+
         if ($toolName === 't3cs_usage_analytics_summary') {
             $usage = $this->usageAnalyticsContent($details);
             if ($usage !== null) {
@@ -828,6 +848,105 @@ final readonly class AgentToolResultPresenter
         }
 
         return null;
+    }
+
+    /**
+     * Each chatbot with name, uid and active state — not only the count line.
+     */
+    private function chatbotListContent(mixed $details): ?string
+    {
+        if (!is_array($details) || isset($details['error'])) {
+            return null;
+        }
+        $items = $details['items'] ?? null;
+        if (!is_array($items) || $items === []) {
+            $summary = trim((string) ($details['summary'] ?? ''));
+
+            return $summary !== '' ? $summary : 'There is no AI Chatbot yet.';
+        }
+        $lines = [];
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $uid = (int) ($item['chatbotUid'] ?? $item['uid'] ?? 0);
+            $title = trim((string) ($item['title'] ?? ''));
+            if ($title === '') {
+                $title = 'Chatbot';
+            }
+            $active = ($item['active'] ?? false) === true || $item['active'] === 1 || $item['active'] === '1';
+            $site = (int) ($item['siteRootPageId'] ?? 0);
+            $siteBit = $site > 0 ? ', site root ' . $site : '';
+            $onSite = ($item['onThisSite'] ?? false) === true ? ' (this site)' : '';
+            $lines[] = sprintf(
+                '%s (uid %d) – %s%s%s',
+                $title,
+                $uid,
+                $active ? 'active' : 'inactive',
+                $siteBit,
+                $onSite,
+            );
+        }
+        if ($lines === []) {
+            return trim((string) ($details['summary'] ?? 'There is no AI Chatbot yet.'));
+        }
+        $lead = trim((string) ($details['summary'] ?? ''));
+        if ($lead === '') {
+            $lead = count($lines) . ' chatbot(s).';
+        }
+
+        return $lead . "\n" . implode("\n", $lines);
+    }
+
+    /**
+     * Real chatbot settings only. No legacy model/role warnings and no raw field names.
+     */
+    private function chatbotSettingsContent(mixed $details): ?string
+    {
+        if (!is_array($details) || isset($details['error'])) {
+            return null;
+        }
+        $settings = is_array($details['settings'] ?? null) ? $details['settings'] : $details;
+        $uid = (int) ($details['chatbotUid'] ?? $settings['uid'] ?? 0);
+        $title = trim((string) ($settings['title'] ?? ''));
+        if ($title === '') {
+            $title = 'Chatbot';
+        }
+        $active = $this->settingOn($settings['active'] ?? 0);
+        $greeting = $this->plainInstructions((string) ($settings['first_message'] ?? $settings['firstMessage'] ?? ''));
+        $color = trim((string) ($settings['color'] ?? ''));
+        $position = trim((string) ($settings['position'] ?? ''));
+        $language = trim((string) ($settings['chatbot_language'] ?? $settings['chatbotLanguage'] ?? ''));
+        $instructions = $this->plainInstructions((string) ($settings['instructions'] ?? ''));
+        $root = (int) ($settings['chatbot_root_page'] ?? $settings['chatbotRootPage'] ?? 0);
+
+        $parts = [];
+        $parts[] = sprintf(
+            '%s (uid %d) is %s.',
+            $title,
+            $uid > 0 ? $uid : (int) ($settings['uid'] ?? 0),
+            $active ? 'active' : 'inactive',
+        );
+        if ($root > 0) {
+            $parts[] = 'Site root page ' . $root . '.';
+        }
+        $parts[] = $greeting === ''
+            ? 'No welcome message is set.'
+            : 'Welcome message: "' . $greeting . '".';
+        if ($color !== '') {
+            $parts[] = 'Colour ' . $color . '.';
+        }
+        if ($position !== '') {
+            $parts[] = 'Position ' . $position . '.';
+        }
+        if ($language !== '') {
+            $parts[] = 'Language id ' . $language . '.';
+        }
+        $parts[] = $instructions === ''
+            ? 'No instructions are set.'
+            : 'Instructions: "' . $instructions . '".';
+
+        return implode(' ', $parts);
     }
 
     /**
