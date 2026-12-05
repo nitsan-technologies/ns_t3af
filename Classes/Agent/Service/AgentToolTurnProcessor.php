@@ -2669,6 +2669,14 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             ];
         }
 
+        // Retry before "why": "one page failed … retry it" also matches the why matcher (page + failed + bot).
+        if (self::asksToRetryFailedTraining($message)) {
+            return [
+                'tool' => 't3cs_reset_failed_queue_item',
+                'arguments' => ['dataId' => 0, 'queueItemUid' => 0],
+            ];
+        }
+
         if (self::asksWhyTrainingFailed($message)) {
             return [
                 'tool' => 't3cs_training_summary',
@@ -2685,13 +2693,6 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             return [
                 'tool' => 't3cs_usage_analytics_summary',
                 'arguments' => ['rootPageId' => 0, 'period' => $period],
-            ];
-        }
-
-        if (self::asksToRetryFailedTraining($message)) {
-            return [
-                'tool' => 't3cs_reset_failed_queue_item',
-                'arguments' => ['dataId' => 0, 'queueItemUid' => 0],
             ];
         }
 
@@ -2823,6 +2824,10 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
     {
         $text = mb_strtolower($message);
         if (preg_match('/\b(?:failed|fehlgeschlagen\w*|failure)\b/u', $text) !== 1) {
+            return false;
+        }
+        // A retry request is not a "why" question, even when it names a page.
+        if (self::asksToRetryFailedTraining($message)) {
             return false;
         }
 

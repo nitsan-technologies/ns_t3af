@@ -778,6 +778,12 @@ final class AgentQueueSourceChoiceTest extends TestCase
         self::assertSame('t3cs_reset_failed_queue_item', AgentToolTurnProcessor::directToolRequest($retry)['tool'] ?? null);
         self::assertSame(11, AgentToolTurnProcessor::trainingSourceTarget($retry, $sources));
 
+        // "page" + "failed" + "bot" also matches the why matcher; retry must win.
+        $unnamedRetry = 'one page failed to load into the bot, retry it please';
+        self::assertTrue(AgentToolTurnProcessor::asksToRetryFailedTraining($unnamedRetry));
+        self::assertFalse(AgentToolTurnProcessor::asksWhyTrainingFailed($unnamedRetry));
+        self::assertSame('t3cs_reset_failed_queue_item', AgentToolTurnProcessor::directToolRequest($unnamedRetry)['tool'] ?? null);
+
         $transcript = 'are the chat transcripts emailed to anyone?';
         self::assertTrue(AgentToolTurnProcessor::asksToReadChatbotSettings($transcript));
         self::assertSame('t3ac_chatbot_settings_get', AgentToolTurnProcessor::directToolRequest($transcript)['tool'] ?? null);
