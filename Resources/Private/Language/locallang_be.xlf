@@ -2303,6 +2303,12 @@ Should I generate new suggestions? Nothing is replaced until you save one.</sour
       <trans-unit id="agent.sync.ranOne" resname="agent.sync.ranOne">
         <source>"%1$s" was synced.</source>
       </trans-unit>
+      <trans-unit id="agent.sync.queuedOne" resname="agent.sync.queuedOne">
+        <source>"%1$s" was queued for training (%2$s pages still Pending). The scheduler must finish before the bot knows the content.</source>
+      </trans-unit>
+      <trans-unit id="agent.sync.queuedAll" resname="agent.sync.queuedAll">
+        <source>All %1$s data sources were queued for training (%2$s pages still Pending). The scheduler must finish before the bot knows the content.</source>
+      </trans-unit>
       <trans-unit id="agent.sync.ranAll" resname="agent.sync.ranAll">
         <source>All %1$s data sources were synced.</source>
       </trans-unit>

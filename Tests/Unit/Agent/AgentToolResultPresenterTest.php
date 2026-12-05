@@ -507,4 +507,22 @@ final class AgentToolResultPresenterTest extends TestCase
         self::assertSame($presented['content'], $presented['summary']);
     }
 
+
+    #[Test]
+    public function syncImmediateSaysQueuedNotFullyDone(): void
+    {
+        $presented = $this->createPresenter()->present('t3cs_sync_datasource', [
+            'success' => true,
+            'scope' => 'one',
+            'mode' => 'immediate',
+            'name' => 'QA Gap Queue Src',
+            'syncStats' => ['queued' => 32],
+        ], true);
+
+        self::assertStringContainsString('queued for training', $presented['content']);
+        self::assertStringContainsString('32', $presented['content']);
+        self::assertStringContainsString('Pending', $presented['content']);
+        self::assertStringNotContainsString('fully completed', mb_strtolower($presented['content']));
+    }
+
 }

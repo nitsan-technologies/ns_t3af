@@ -2925,6 +2925,14 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
                 <source>"%1$s" was synced.</source>
                 <target>„%1$s“ wurde synchronisiert.</target>
             </trans-unit>
+            <trans-unit id="agent.sync.queuedOne">
+                <source>"%1$s" was queued for training (%2$s pages still Pending). The scheduler must finish before the bot knows the content.</source>
+                <target>"%1$s" wurde fürs Training eingereiht (%2$s Seiten noch Pending). Der Scheduler muss fertig werden, bevor der Bot den Inhalt kennt.</target>
+            </trans-unit>
+            <trans-unit id="agent.sync.queuedAll">
+                <source>All %1$s data sources were queued for training (%2$s pages still Pending). The scheduler must finish before the bot knows the content.</source>
+                <target>Alle %1$s Datenquellen wurden fürs Training eingereiht (%2$s Seiten noch Pending). Der Scheduler muss fertig werden, bevor der Bot den Inhalt kennt.</target>
+            </trans-unit>
             <trans-unit id="agent.sync.ranAll">
                 <source>All %1$s data sources were synced.</source>
                 <target>Alle %1$s Datenquellen wurden synchronisiert.</target>

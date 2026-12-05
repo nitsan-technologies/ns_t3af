@@ -1049,6 +1049,36 @@ final readonly class AgentToolResultPresenter
     /**
      * The visible sync reply is the scope and the source the tool reported.
      */
+    /**
+     * @param array<string, mixed> $details
+     */
+    private static function syncQueuedCount(array $details): int
+    {
+        $stats = $details['syncStats'] ?? null;
+        if (is_array($stats) && isset($stats['queued'])) {
+            return max(0, (int) $stats['queued']);
+        }
+        if (isset($details['queued'])) {
+            return max(0, (int) $details['queued']);
+        }
+        $results = $details['results'] ?? null;
+        if (!is_array($results)) {
+            return 0;
+        }
+        $total = 0;
+        foreach ($results as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $rowStats = $row['syncStats'] ?? null;
+            if (is_array($rowStats)) {
+                $total += max(0, (int) ($rowStats['queued'] ?? 0));
+            }
+        }
+
+        return $total;
+    }
+
     private function syncResultContent(mixed $details): ?string
     {
         if (!is_array($details) || ($details['success'] ?? false) !== true) {
@@ -1061,11 +1091,19 @@ final readonly class AgentToolResultPresenter
             if ($name === '') {
                 $name = (string) (int) ($details['dataId'] ?? 0);
             }
+            $queued = self::syncQueuedCount($details);
+            if ($immediate && $queued > 0) {
+                return $this->translator->translate('agent.sync.queuedOne', [$name, (string) $queued]);
+            }
 
             return $this->translator->translate($immediate ? 'agent.sync.ranOne' : 'agent.sync.requestedOne', [$name]);
         }
         if ($scope === 'all') {
             $count = (int) ($details['sourcesRequested'] ?? $details['sourcesProcessed'] ?? $details['totalSources'] ?? 0);
+            $queued = self::syncQueuedCount($details);
+            if ($immediate && $queued > 0) {
+                return $this->translator->translate('agent.sync.queuedAll', [(string) $count, (string) $queued]);
+            }
 
             return $this->translator->translate($immediate ? 'agent.sync.ranAll' : 'agent.sync.requestedAll', [$count]);
         }

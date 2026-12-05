@@ -410,6 +410,30 @@ final class AgentQueueSourceChoiceTest extends TestCase
         self::assertSame('t3cs_save_datasource', AgentToolTurnProcessor::directToolRequest($message)['tool'] ?? null);
     }
 
+
+    #[Test]
+    public function knowledgeHealthPinsTrainingSummaryNotSync(): void
+    {
+        $message = "quick check before my meeting: is the chatbot's knowledge up to date, and how many people used the site search this week?";
+        self::assertTrue(AgentToolTurnProcessor::asksAboutKnowledgeHealth($message));
+        self::assertSame('t3cs_training_summary', AgentToolTurnProcessor::directToolRequest($message)['tool'] ?? null);
+    }
+
+    #[Test]
+    public function aPdfWithoutAFileAsksInsteadOfDraftingPlaceholders(): void
+    {
+        $adjustment = AgentToolTurnProcessor::datasourceCreateAdjustment(
+            'Please add our FAQ PDF to the bot',
+            [
+                'operation' => 'create',
+                'type' => 'pdf',
+                'pdfUrl' => 'http://your-server.com/path/to/your/faq.pdf',
+                'typeValue' => 'faq_pdf_path',
+            ],
+        );
+        self::assertSame('ask_pdf', $adjustment['action'] ?? null);
+    }
+
     #[Test]
     public function aNamedSourceStaysScopeOne(): void
     {

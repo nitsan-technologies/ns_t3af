@@ -267,7 +267,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             ];
         }
 
-        $choiceTurn = $this->choiceTurnBeforeRun($toolName, $body, $context, $catalog, $correlationId);
+        $choiceTurn = $this->choiceTurnBeforeRun($toolName, $body, $context, $catalog, $correlationId, $user);
         if ($choiceTurn !== null) {
             return $choiceTurn;
         }
@@ -814,7 +814,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      * @param array{executable: list<array<string, mixed>>, locked: list<array<string, mixed>>} $catalog
      * @return array{role: string, content: string, meta: array<string, mixed>}|null
      */
-    private function choiceTurnBeforeRun(string $toolName, array &$body, array $context, array $catalog, string $correlationId): ?array
+    private function choiceTurnBeforeRun(string $toolName, array &$body, array $context, array $catalog, string $correlationId, BackendUserAuthentication $user): ?array
     {
         $arguments = is_array($body['arguments'] ?? null) ? $body['arguments'] : [];
         $requestText = trim((string) ($body['userMessage'] ?? '')) . ' ' . trim((string) ($body['requestQuery'] ?? ''));
@@ -880,6 +880,11 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             return $unsaved;
         }
         if ($toolName === 't3cs_sync_datasource') {
+            if (self::asksAboutKnowledgeHealth($requestText) || self::asksAboutWrongChatbotAnswers($requestText)) {
+                $body['arguments'] = ['rootPageId' => 0, 'dataId' => 0];
+
+                return $this->execute('t3cs_training_summary', $context, $body, $user, $correlationId);
+            }
             $named = $this->resolveNamedSync($arguments, $body, $context, $correlationId);
             if ($named !== null) {
                 return $named;
@@ -1738,6 +1743,22 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
                 'inactive' => self::asksForInactiveSource($text),
             ];
         }
+        // "FAQ PDF" matches the FAQ word for Q&A — still a PDF request when type is pdf or the message says PDF.
+        if ($type === 'pdf' || self::asksForPdfSource($text)) {
+            $pdfUrl = trim((string) ($arguments['pdfUrl'] ?? $arguments['pdf_url'] ?? ''));
+            $pdfTypeValue = trim((string) ($arguments['typeValue'] ?? $arguments['type_value'] ?? ''));
+            $namedUrl = self::httpUrlInText($text);
+            $hasRealUrl = $namedUrl !== null || ($pdfUrl !== '' && !self::isPlaceholderPdfLocation($pdfUrl));
+            $hasRealPath = $pdfTypeValue !== '' && !self::isPlaceholderPdfLocation($pdfTypeValue);
+            if (!$hasRealUrl && !$hasRealPath) {
+                return ['action' => 'ask_pdf'];
+            }
+            if (self::isPlaceholderPdfLocation($pdfUrl) || self::isPlaceholderPdfLocation($pdfTypeValue)) {
+                return ['action' => 'ask_pdf'];
+            }
+
+            return ['action' => 'keep'];
+        }
         if (self::asksForQaSource($text)) {
             return ['action' => 'keep'];
         }
@@ -1937,6 +1958,28 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             || str_contains($text, 'textquelle');
     }
 
+    public static function asksForPdfSource(string $text): bool
+    {
+        $text = mb_strtolower($text);
+
+        return preg_match('/\bpdf\b/u', $text) === 1
+            && preg_match('/\b(?:add|create|train|learn|for the bot|datenquelle|source)\b/u', $text) === 1;
+    }
+
+    public static function isPlaceholderPdfLocation(string $value): bool
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return false;
+        }
+        $lower = mb_strtolower($value);
+
+        return preg_match(
+            '/your[-_ ]?server|your[-_ ]?website|example\.com|path\/to|faq_pdf_path|placeholder|\/path\/to\//u',
+            $lower,
+        ) === 1;
+    }
+
     /**
      * A knowledge-base source (text, Q&A, sitemap, PDF, web), not a page content element.
      */
@@ -2075,6 +2118,13 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         }
         if ($adjustment['action'] === 'ask_text') {
             return $this->datasourceSentenceTurn($correlationId, 'agent.datasource.whichText', 'What text should this data source contain?');
+        }
+        if ($adjustment['action'] === 'ask_pdf') {
+            return $this->datasourceSentenceTurn(
+                $correlationId,
+                'agent.datasource.whichPdf',
+                'Please send the FAQ PDF as a fileadmin path or an http(s) URL. I will not draft a data source with a placeholder link.',
+            );
         }
         if ($adjustment['action'] === 'web_pages') {
             $url = (string) ($adjustment['url'] ?? '');
@@ -2537,7 +2587,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             ];
         }
 
-        if (self::asksAboutWrongChatbotAnswers($message)) {
+        if (self::asksAboutWrongChatbotAnswers($message) || self::asksAboutKnowledgeHealth($message)) {
             return [
                 'tool' => 't3cs_training_summary',
                 'arguments' => ['rootPageId' => 0, 'dataId' => 0],
@@ -2637,6 +2687,26 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         }
 
         return preg_match('/\b(?:everything|all|alle|alles)\b/u', $text) === 1;
+    }
+
+    /**
+     * "Is the chatbot's knowledge up to date?" is a read of training status, not a sync card.
+     */
+    public static function asksAboutKnowledgeHealth(string $message): bool
+    {
+        $text = mb_strtolower($message);
+        if (preg_match('/\b(?:sync|refresh|re-?train|neu lernen|jetzt lernen)\b/u', $text) === 1) {
+            return false;
+        }
+        if (preg_match('/\b(?:bot|chatbot|knowledge|training|datenquelle|source|wissens)\b/u', $text) !== 1) {
+            return false;
+        }
+
+        return preg_match(
+            '/\b(?:up to date|upto date|up-to-date|aktuell|training status|how (?:is|are) (?:the )?training'
+            . '|is (?:the )?(?:chatbot\'?s? )?knowledge|knowledge (?:up to date|ready|trained))\b/u',
+            $text,
+        ) === 1;
     }
 
     /**
