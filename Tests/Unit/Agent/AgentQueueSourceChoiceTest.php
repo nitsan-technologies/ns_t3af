@@ -413,7 +413,7 @@ final class AgentQueueSourceChoiceTest extends TestCase
     #[Test]
     public function proseAnswerForTheBotCreatesAQaSource(): void
     {
-        $message = "Customers keep asking about shipping. Please add an answer for the bot: we ship to Germany and Austria within 3 days. Name it QA Real Shipping";
+        $message = 'Customers keep asking about shipping. Please add an answer for the bot: we ship to Germany and Austria within 3 days. Name it QA Real Shipping';
         $request = AgentToolTurnProcessor::qaAnswersCreateRequest($message);
         self::assertSame('t3cs_save_datasource', $request['tool'] ?? null);
         self::assertSame('qa', $request['arguments']['type'] ?? null);

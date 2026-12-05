@@ -30,8 +30,6 @@ use Mcp\Capability\Attribute\Schema;
 use Mcp\Exception\ToolCallException;
 use Mcp\Schema\ToolAnnotations;
 use NITSAN\NsT3AF\Access\RecordAccessGate;
-use NITSAN\NsT3Cs\Utility\LicenseUtility;
-use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 use NITSAN\NsT3AF\Agent\Service\PageCreateAfter;
 use NITSAN\NsT3AF\Agent\Service\PageCreateBefore;
 use NITSAN\NsT3AF\Mcp\Attribute\McpToolSeverity;
@@ -53,9 +51,11 @@ use NITSAN\NsT3AF\Mcp\Service\RecordSiteLanguageGuard;
 use NITSAN\NsT3AF\Mcp\Service\TcaSchemaService;
 use NITSAN\NsT3AF\Mcp\Tool\Result\ToolPlan;
 use NITSAN\NsT3AF\Mcp\Tool\Result\ToolPlanField;
+use NITSAN\NsT3Cs\Utility\LicenseUtility;
 use TYPO3\CMS\Backend\Utility\BackendUtility;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Resource\ResourceFactory;
+use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 
 /**
  * One record per call. The write itself runs on the records_apply engine (preflight, one DataHandler

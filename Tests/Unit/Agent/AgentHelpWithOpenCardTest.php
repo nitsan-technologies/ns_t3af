@@ -98,7 +98,7 @@ final class AgentHelpWithOpenCardTest extends TestCase
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array{role: string, content: string, meta: array<string, mixed>}
      */
     private static function createCard(string $text, bool $discarded): array
     {

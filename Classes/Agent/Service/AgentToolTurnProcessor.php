@@ -1933,7 +1933,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         ) {
             return [];
         }
-        $answer = trim((string) ($match[1] ?? ''));
+        $answer = trim($match[1]);
         $answer = trim($answer, " \t.\"'");
         if ($answer === '' || mb_strlen($answer) < 3) {
             return [];

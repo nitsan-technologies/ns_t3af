@@ -20,11 +20,11 @@ declare(strict_types=1);
 namespace NITSAN\NsT3AF\Mcp\Service;
 
 use NITSAN\NsT3AF\Access\RecordAccessGate;
-use NITSAN\NsT3Cs\Utility\LicenseUtility;
-use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 use NITSAN\NsT3AF\Mcp\Tool\Result\ToolPlan;
 use NITSAN\NsT3AF\Mcp\Tool\Result\ToolPlanField;
+use NITSAN\NsT3Cs\Utility\LicenseUtility;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
+use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 
 /**
  * Shared TCA record planning for write_table and dynamic per-table tools.
