@@ -30,6 +30,8 @@ use Mcp\Capability\Attribute\Schema;
 use Mcp\Exception\ToolCallException;
 use Mcp\Schema\ToolAnnotations;
 use NITSAN\NsT3AF\Access\RecordAccessGate;
+use NITSAN\NsT3Cs\Utility\LicenseUtility;
+use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 use NITSAN\NsT3AF\Agent\Service\PageCreateAfter;
 use NITSAN\NsT3AF\Agent\Service\PageCreateBefore;
 use NITSAN\NsT3AF\Mcp\Attribute\McpToolSeverity;
@@ -122,6 +124,7 @@ readonly class WriteTableTool implements McpNonAiToolInterface, McpPlannableTool
                     : 'You are not allowed to change this kind of record with your backend account.',
             );
         }
+        self::assertChatbotProductAllows($tableName);
 
         $payload = self::decodeData($dataRaw, $action);
         $beforeUid = (int) ($arguments['beforeUid'] ?? $payload['beforeUid'] ?? 0);
@@ -202,6 +205,11 @@ readonly class WriteTableTool implements McpNonAiToolInterface, McpPlannableTool
                     ? RecordAccessGate::backendAuthWriteDeniedMessage()
                     : 'Permission denied: tables_modify on ' . $tableName,
             );
+        }
+        try {
+            self::assertChatbotProductAllows($tableName);
+        } catch (\InvalidArgumentException $exception) {
+            return $this->encodeError($exception->getMessage());
         }
 
         try {
@@ -1446,4 +1454,25 @@ readonly class WriteTableTool implements McpNonAiToolInterface, McpPlannableTool
     {
         return json_encode(array_merge(['error' => $message], $context), JSON_THROW_ON_ERROR);
     }
+    /**
+     * When AI Chatbot is not licensed, its product tools are locked. The generic record writer must not
+     * switch the website chatbot off or rename it either.
+     */
+    private static function assertChatbotProductAllows(string $tableName): void
+    {
+        if ($tableName !== 'tx_nst3ac_domain_model_chatbot') {
+            return;
+        }
+        try {
+            $locked = !ExtensionManagementUtility::isLoaded('ns_t3ac') || LicenseUtility::checkLicenseForViewHelper('ns_t3ac');
+        } catch (\Throwable) {
+            $locked = true;
+        }
+        if ($locked) {
+            throw new \InvalidArgumentException(
+                'Extension required: AI Chatbot (T3AC) is not available. Chatbot records cannot be changed until it is licensed.',
+            );
+        }
+    }
+
 }

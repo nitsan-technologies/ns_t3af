@@ -698,6 +698,15 @@ final class AgentQueueSourceChoiceTest extends TestCase
     }
 
     #[Test]
+    public function aWrongBotAnswerQuestionChecksTrainingNotIdentity(): void
+    {
+        self::assertTrue(AgentToolTurnProcessor::asksAboutWrongChatbotAnswers('Why is the bot answering wrong?'));
+        self::assertSame('t3cs_training_summary', AgentToolTurnProcessor::directToolRequest('Why is the bot answering wrong?')['tool'] ?? null);
+        self::assertFalse(AgentToolTurnProcessor::asksAboutWrongChatbotAnswers('Who are you?'));
+        self::assertNull(AgentToolTurnProcessor::directToolRequest('Who are you?'));
+    }
+
+    #[Test]
     public function aResetOfAQueueItemIsRecognisedWithoutTheWordFailed(): void
     {
         foreach ([

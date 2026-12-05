@@ -20,6 +20,8 @@ declare(strict_types=1);
 namespace NITSAN\NsT3AF\Mcp\Service;
 
 use NITSAN\NsT3AF\Access\RecordAccessGate;
+use NITSAN\NsT3Cs\Utility\LicenseUtility;
+use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 use NITSAN\NsT3AF\Mcp\Tool\Result\ToolPlan;
 use NITSAN\NsT3AF\Mcp\Tool\Result\ToolPlanField;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
@@ -72,6 +74,28 @@ final class McpRecordPlanService
                 RecordAccessGate::isBackendAuthTable($tableName)
                     ? RecordAccessGate::backendAuthWriteDeniedMessage()
                     : 'You are not allowed to change this kind of record with your backend account.',
+            );
+        }
+        self::assertChatbotProductAllows($tableName);
+    }
+
+    /**
+     * When AI Chatbot is not licensed, its product tools are locked. The generic record writer must not
+     * switch the website chatbot off or rename it either.
+     */
+    private static function assertChatbotProductAllows(string $tableName): void
+    {
+        if ($tableName !== 'tx_nst3ac_domain_model_chatbot') {
+            return;
+        }
+        try {
+            $locked = !ExtensionManagementUtility::isLoaded('ns_t3ac') || LicenseUtility::checkLicenseForViewHelper('ns_t3ac');
+        } catch (\Throwable) {
+            $locked = true;
+        }
+        if ($locked) {
+            throw new \InvalidArgumentException(
+                'Extension required: AI Chatbot (T3AC) is not available. Chatbot records cannot be changed until it is licensed.',
             );
         }
     }

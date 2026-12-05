@@ -2381,7 +2381,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         // A change to the chatbot itself: it names the bot and a property of it.
         $aboutBot = preg_match('/\b(?:(?:ai|ki)[\s-]*)?chat-?bots?\b|\b(?:the|our|my|den|der|die|unser\w*)\s+bot\b/u', $text) === 1;
         $change = preg_match('/\b(?:change|set|update|hide|show|turn|enable|disable|make|rename|configure|edit|add|[äa]ndere\w*|setze\w*|aktualisier\w*|verstecke\w*|zeige\w*|aktivier\w*|deaktivier\w*)\b/u', $text) === 1;
-        $property = preg_match('/\b(?:instructions?|rules?|tone|greeting|welcome|colou?rs?|mobile|desktop|widget|position|language|avatar|title|persona|prompt|style|anweisung\w*|regel\w*|begr(?:ü|ue)(?:ß|ss)ung|farbe|sprache|mobil\w*|titel)\b/u', $text) === 1;
+        $property = preg_match('/\b(?:instructions?|rules?|tone|greeting|welcome|colou?rs?|mobile|desktop|widget|position|language|avatar|title|persona|prompt|style|active|activate|deactivate|enable|disable|anweisung\w*|regel\w*|begr(?:ü|ue)(?:ß|ss)ung|farbe|sprache|mobil\w*|titel|aktiv)\b/u', $text) === 1;
 
         return $aboutBot && $change && $property;
     }
@@ -2492,6 +2492,13 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             ];
         }
 
+        if (self::asksAboutWrongChatbotAnswers($message)) {
+            return [
+                'tool' => 't3cs_training_summary',
+                'arguments' => ['rootPageId' => 0, 'dataId' => 0],
+            ];
+        }
+
         if (self::asksToRetryFailedTraining($message)) {
             return [
                 'tool' => 't3cs_reset_failed_queue_item',
@@ -2585,6 +2592,27 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         }
 
         return preg_match('/\b(?:everything|all|alle|alles)\b/u', $text) === 1;
+    }
+
+    /**
+     * "Why is the bot answering wrong?" means the website chatbot / AI Search training, not the backend AI Agent.
+     */
+    public static function asksAboutWrongChatbotAnswers(string $message): bool
+    {
+        $text = mb_strtolower($message);
+        if (preg_match('/\b(?:who are you|what are you|wer bist du|was bist du)\b/u', $text) === 1) {
+            return false;
+        }
+        if (preg_match('/\b(?:bot|chatbot|chat-bot|ki-chatbot|search|suche)\b/u', $text) !== 1) {
+            return false;
+        }
+
+        return preg_match(
+            '/\b(?:answer(?:ing)?|antwort\w*)\b.{0,40}\b(?:wrong|incorrect|bad|badly|outdated|hallucin\w*|falsch|schlecht|veraltet)\b'
+            . '|\b(?:wrong|incorrect|bad|badly|outdated|hallucin\w*|falsch|schlecht|veraltet)\b.{0,40}\b(?:answer\w*|antwort\w*|bot|chatbot)\b'
+            . '|\bwhy\s+is\s+(?:the\s+)?(?:bot|chatbot|search)\b/u',
+            $text,
+        ) === 1;
     }
 
     public static function asksToRetryFailedTraining(string $message): bool
