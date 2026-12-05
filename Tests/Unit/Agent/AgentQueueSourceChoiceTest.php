@@ -985,8 +985,26 @@ final class AgentQueueSourceChoiceTest extends TestCase
                 'How many times was the chatbot used this week?',
             )['period'] ?? '',
         );
+        self::assertSame(
+            '7d',
+            AgentToolTurnProcessor::tuneUsagePeriodArguments(
+                't3cs_usage_analytics_summary',
+                ['period' => 'this_month'],
+                'how is the search doing this week?',
+            )['period'] ?? '',
+        );
         self::assertSame('7d', AgentToolTurnProcessor::usagePeriodAlias('diese Woche'));
         self::assertSame('this_month', AgentToolTurnProcessor::usagePeriodAlias('this_month'));
+        $searchWeek = AgentToolTurnProcessor::directToolRequest('how is the search doing this week?');
+        self::assertSame('t3cs_usage_analytics_summary', $searchWeek['tool'] ?? null);
+        self::assertSame('7d', $searchWeek['arguments']['period'] ?? null);
+        $thumbs = AgentToolTurnProcessor::directToolRequest(
+            'Wie viele Leute haben die Antworten der Suche schlecht bewertet?',
+        );
+        self::assertSame('t3cs_usage_analytics_summary', $thumbs['tool'] ?? null);
+        self::assertFalse(AgentToolTurnProcessor::asksAboutWrongChatbotAnswers(
+            'Wie viele Leute haben die Antworten der Suche schlecht bewertet?',
+        ));
         self::assertSame([], AgentRunner::withoutUnaskedSearchSettingsCards(
             [[
                 'role' => 'assistant',

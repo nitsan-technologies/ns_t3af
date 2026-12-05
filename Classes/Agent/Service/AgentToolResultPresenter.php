@@ -1045,7 +1045,7 @@ final readonly class AgentToolResultPresenter
         $from = trim((string) ($details['periodFrom'] ?? ''));
         $to = trim((string) ($details['periodTo'] ?? ''));
         if ($from !== '' && $to !== '') {
-            return $this->translator->translate('agent.usage.summaryRange', [
+            $lead = $this->translator->translate('agent.usage.summaryRange', [
                 $from,
                 $to,
                 $searches,
@@ -1053,20 +1053,56 @@ final readonly class AgentToolResultPresenter
                 $positive,
                 $negative,
             ]);
+        } else {
+            $period = trim((string) ($details['period'] ?? ''));
+            if ($period === '') {
+                $period = 'this period';
+            }
+            $lead = $this->translator->translate('agent.usage.summary', [
+                $period,
+                $searches,
+                $chats,
+                $positive,
+                $negative,
+            ]);
         }
 
-        $period = trim((string) ($details['period'] ?? ''));
-        if ($period === '') {
-            $period = 'this period';
-        }
+        return $lead . $this->usageFeedbackSplitSentence($details);
+    }
 
-        return $this->translator->translate('agent.usage.summary', [
-            $period,
-            $searches,
-            $chats,
-            $positive,
-            $negative,
+    /**
+     * Search vs chatbot thumbs when the tool returned the split counts.
+     *
+     * @param array<string, mixed> $details
+     */
+    private function usageFeedbackSplitSentence(array $details): string
+    {
+        if (!array_key_exists('searchFeedbackNegativeCount', $details)
+            && !array_key_exists('chatbotFeedbackNegativeCount', $details)
+        ) {
+            return '';
+        }
+        $searchNeg = (int) ($details['searchFeedbackNegativeCount'] ?? 0);
+        $chatNeg = (int) ($details['chatbotFeedbackNegativeCount'] ?? 0);
+        $searchPos = (int) ($details['searchFeedbackPositiveCount'] ?? 0);
+        $chatPos = (int) ($details['chatbotFeedbackPositiveCount'] ?? 0);
+        $split = $this->translator->translate('agent.usage.feedbackSplit', [
+            $searchPos,
+            $searchNeg,
+            $chatPos,
+            $chatNeg,
         ]);
+        if ($split === '' || $split === 'agent.usage.feedbackSplit') {
+            $split = sprintf(
+                ' Search feedback: %d positive, %d negative. Chatbot feedback: %d positive, %d negative.',
+                $searchPos,
+                $searchNeg,
+                $chatPos,
+                $chatNeg,
+            );
+        }
+
+        return $split;
     }
 
     /**

@@ -2659,6 +2659,18 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             ];
         }
 
+        if (self::asksAboutUsageAnalytics($message)) {
+            $period = self::usagePeriodFromMessage($message);
+            if ($period === '') {
+                $period = '7d';
+            }
+
+            return [
+                'tool' => 't3cs_usage_analytics_summary',
+                'arguments' => ['rootPageId' => 0, 'period' => $period],
+            ];
+        }
+
         if (self::asksToRetryFailedTraining($message)) {
             return [
                 'tool' => 't3cs_reset_failed_queue_item',
@@ -2830,6 +2842,10 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         if (preg_match('/\b(?:who are you|what are you|wer bist du|was bist du)\b/u', $text) === 1) {
             return false;
         }
+        // Thumbs / ratings are usage analytics, not training quality.
+        if (preg_match('/\b(?:thumbs?\s*-?\s*(?:down|up)|feedback|bewertet\w*|bewertung\w*|rated|rating)\b/u', $text) === 1) {
+            return false;
+        }
         if (preg_match('/\b(?:bot|chatbot|chat-bot|ki-chatbot|search|suche)\b/u', $text) !== 1) {
             return false;
         }
@@ -2838,6 +2854,32 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             '/\b(?:answer(?:ing)?|antwort\w*)\b.{0,40}\b(?:wrong|incorrect|bad|badly|outdated|hallucin\w*|falsch|schlecht|veraltet)\b'
             . '|\b(?:wrong|incorrect|bad|badly|outdated|hallucin\w*|falsch|schlecht|veraltet)\b.{0,40}\b(?:answer\w*|antwort\w*|bot|chatbot)\b'
             . '|\bwhy\s+is\s+(?:the\s+)?(?:bot|chatbot|search)\b/u',
+            $text,
+        ) === 1;
+    }
+
+    /**
+     * Usage counts, "how is the search doing?", thumbs-down / schlecht bewertet — not settings or training.
+     */
+    public static function asksAboutUsageAnalytics(string $message): bool
+    {
+        $text = mb_strtolower($message);
+        if (preg_match('/\b(?:thumbs?\s*-?\s*(?:down|up)|feedback|bewertet\w*|bewertung\w*|rated|rating)\b/u', $text) === 1) {
+            return preg_match('/\b(?:search|suche|chatbot|bot|answer|antwort)\b/u', $text) === 1;
+        }
+        // "answering wrong / schlecht" without a rating word is training, not KPIs.
+        if (self::asksAboutWrongChatbotAnswers($message) || self::asksAboutKnowledgeHealth($message)) {
+            return false;
+        }
+        if (preg_match('/\b(?:usage|statistik|nutzung|analytics)\b/u', $text) === 1) {
+            return true;
+        }
+        if (preg_match('/\b(?:how is|how are|how many|wie (?:viele|oft)|doing|läuft|laeuft)\b/u', $text) !== 1) {
+            return false;
+        }
+
+        return preg_match(
+            '/\b(?:search|suche|chatbot|bot|people|leute|visitors?|besuche?r|searches|nachfragen)\b/u',
             $text,
         ) === 1;
     }
@@ -3819,6 +3861,13 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         if ($toolName !== 't3cs_usage_analytics_summary') {
             return $arguments;
         }
+        // Spoken period in the editor message wins over a wrong model period (e.g. this_month for "this week").
+        $fromMessage = self::usagePeriodFromMessage($message);
+        if ($fromMessage !== '') {
+            $arguments['period'] = $fromMessage;
+
+            return $arguments;
+        }
         $period = trim((string) ($arguments['period'] ?? ''));
         $normalized = self::usagePeriodAlias($period !== '' ? $period : $message);
         if ($normalized !== '') {
@@ -3828,18 +3877,43 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         return $arguments;
     }
 
-    public static function usagePeriodAlias(string $text): string
+    /**
+     * Period named in free text ("this week", "diesen Monat"), not a bare preset token.
+     */
+    public static function usagePeriodFromMessage(string $message): string
     {
-        $lower = mb_strtolower(trim($text));
-        $compact = preg_replace('/[\s\-]+/', '_', $lower) ?? $lower;
-        if ($compact === 'this_week' || $compact === 'diese_woche'
-            || preg_match('/\bthis\s+week\b|\bdiese\s+woche\b|\bthis_week\b/u', $lower) === 1
-        ) {
+        $lower = mb_strtolower($message);
+        if (preg_match('/\bthis\s+week\b|\bdiese\s+woche\b|\bthis_week\b/u', $lower) === 1) {
             return '7d';
         }
+        if (preg_match('/\blast\s+month\b|\bletzten?\s+monat\b|\blast_month\b/u', $lower) === 1) {
+            return 'last_month';
+        }
+        if (preg_match('/\bthis\s+month\b|\bdiesen?\s+monat\b|\bthis_month\b/u', $lower) === 1) {
+            return 'this_month';
+        }
+        if (preg_match('/\byesterday\b|\bgestern\b/u', $lower) === 1) {
+            return 'yesterday';
+        }
+        if (preg_match('/\btoday\b|\bheute\b/u', $lower) === 1) {
+            return 'today';
+        }
+
+        return '';
+    }
+
+    public static function usagePeriodAlias(string $text): string
+    {
+        $fromMessage = self::usagePeriodFromMessage($text);
+        if ($fromMessage !== '') {
+            return $fromMessage;
+        }
+        $lower = mb_strtolower(trim($text));
+        $compact = preg_replace('/[\s\-]+/', '_', $lower) ?? $lower;
 
         return match ($compact) {
             'today', 'yesterday', '7d', '14d', '30d', 'this_month', 'last_month', 'custom' => $compact,
+            'this_week', 'diese_woche' => '7d',
             default => '',
         };
     }

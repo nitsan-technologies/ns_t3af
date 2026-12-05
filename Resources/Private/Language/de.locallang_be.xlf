@@ -3089,6 +3089,10 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
                 <source>Usage from %1$s to %2$s: %3$s searches, %4$s chatbot messages, %5$s positive and %6$s negative feedback.</source>
                 <target>Nutzung von %1$s bis %2$s: %3$s Suchen, %4$s Chatbot-Nachrichten, %5$s positives und %6$s negatives Feedback.</target>
             </trans-unit>
+            <trans-unit id="agent.usage.feedbackSplit">
+                <source> Search feedback: %1$s positive, %2$s negative. Chatbot feedback: %3$s positive, %4$s negative.</source>
+                <target> Such-Feedback: %1$s positiv, %2$s negativ. Chatbot-Feedback: %3$s positiv, %4$s negativ.</target>
+            </trans-unit>
             <trans-unit id="agent.plan.namedTool">
                 <source>%1$s%2$s.</source>
                 <target>%1$s%2$s.</target>

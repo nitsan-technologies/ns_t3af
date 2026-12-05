@@ -452,6 +452,30 @@ final class AgentToolResultPresenterTest extends TestCase
     }
 
     #[Test]
+    public function usageAnalyticsReadSplitsSearchAndChatbotFeedback(): void
+    {
+        $ai = $this->createMock(AiServiceInterface::class);
+        $ai->expects(self::never())->method('complete');
+        $presented = $this->createPresenter($ai)->present('t3cs_usage_analytics_summary', [
+            'period' => 'this_month',
+            'periodFrom' => '2026-10-01',
+            'periodTo' => '2026-10-30',
+            'totalSearchCount' => 232,
+            'totalChatCount' => 1052,
+            'feedbackPositiveCount' => 20,
+            'feedbackNegativeCount' => 15,
+            'searchFeedbackPositiveCount' => 1,
+            'searchFeedbackNegativeCount' => 5,
+            'chatbotFeedbackPositiveCount' => 19,
+            'chatbotFeedbackNegativeCount' => 13,
+        ], true);
+
+        self::assertStringContainsString('15 negative feedback', $presented['content']);
+        self::assertStringContainsString('Search feedback: 1 positive, 5 negative', $presented['content']);
+        self::assertStringContainsString('Chatbot feedback: 19 positive, 13 negative', $presented['content']);
+    }
+
+    #[Test]
     public function chatbotListNamesEachBot(): void
     {
         $ai = $this->createMock(AiServiceInterface::class);
