@@ -3001,6 +3001,10 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
                 <source>What text should this data source contain?</source>
                 <target>Welchen Text soll diese Datenquelle enthalten?</target>
             </trans-unit>
+            <trans-unit id="agent.datasource.whichPdf">
+                <source>Please send the FAQ PDF as a fileadmin path or an http(s) URL. I will not draft a data source with a placeholder link.</source>
+                <target>Bitte senden Sie die FAQ-PDF als fileadmin-Pfad oder als http(s)-URL. Ich lege keine Datenquelle mit einem Platzhalter-Link an.</target>
+            </trans-unit>
             <trans-unit id="agent.datasource.answersOnSource">
                 <source>Those answers belong on the Q&amp;A data source %s. They were not added as a suggested search question.</source>
                 <target>Diese Antworten gehören zur Q&amp;A-Datenquelle %s. Sie wurden nicht als vorgeschlagene Suchfrage angelegt.</target>

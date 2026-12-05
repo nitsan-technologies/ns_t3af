@@ -2360,6 +2360,9 @@ Should I generate new suggestions? Nothing is replaced until you save one.</sour
       <trans-unit id="agent.datasource.whichText" resname="agent.datasource.whichText">
         <source>What text should this data source contain?</source>
       </trans-unit>
+      <trans-unit id="agent.datasource.whichPdf" resname="agent.datasource.whichPdf">
+        <source>Please send the FAQ PDF as a fileadmin path or an http(s) URL. I will not draft a data source with a placeholder link.</source>
+      </trans-unit>
       <trans-unit id="agent.datasource.answersOnSource" resname="agent.datasource.answersOnSource">
         <source>Those answers belong on the Q&amp;A data source %s. They were not added as a suggested search question.</source>
       </trans-unit>
