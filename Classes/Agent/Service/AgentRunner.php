@@ -2473,6 +2473,42 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
     }
 
     /**
+     * Google / SEO texts for a page — never a pages.title rename.
+     */
+    public static function asksForPageSeoTexts(string $query): bool
+    {
+        $q = mb_strtolower(trim($query));
+        if ($q === '') {
+            return false;
+        }
+
+        // A plain rename without SEO/Google wording is a title update, not SEO.
+        if (
+            self::isPageRenameNotMove($query)
+            && preg_match('/\b(seo|google|meta\s*title|meta\s*desc|suchmaschinen\w*|metadaten|og\s*(?:title|desc)|open\s*graph)\b/u', $q) !== 1
+        ) {
+            return false;
+        }
+
+        return preg_match(
+            '/\b(?:'
+            . 'look\s+better\s+in\s+google'
+            . '|google\s+texts?'
+            . '|seo\s+texts?'
+            . '|seo\s+(?:meta(?:data)?|titles?|descriptions?)'
+            . '|meta\s*(?:titles?|descriptions?|data)'
+            . '|suchmaschinen\w*'
+            . '|metadaten'
+            . '|og\s*(?:title|desc\w*)'
+            . '|open\s*graph'
+            . ')\b/u',
+            $q,
+        ) === 1
+            || preg_match('/\b(?:better|improve|optimiz\w*|optimier\w*).{0,48}\bgoogle\b/u', $q) === 1
+            || preg_match('/\bgoogle\b.{0,48}\b(?:title|beschreibung|description|texts?|meta)\b/u', $q) === 1;
+    }
+
+    /**
      * "Enable the Mass SEO feature for all pages": queue the pages (an explicit page list ignores the Mass SEO flag).
      */
     public static function isMassSeoEnableRequest(string $query): bool
