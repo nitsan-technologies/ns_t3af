@@ -3,12 +3,21 @@
 # Feature — T3Planet Credits (Client side, inside `ns_t3af`)
 
 Status: **Implemented (client v1)**
-Last updated: **2026-05-18 (b)** — `Token.php` sends comma-separated `license_keys` from setup; token from `ns_ai_token` (not on license row).
+Last updated: **2026-12-08** — optional IP lock UI (default off); activate keeps bearer on `token_ip_mismatch`.
 Owner: ns_t3af maintainers
 Target version: ns_t3af v2.x
 Pair: [`FEATURE_T3PlanetCredits_Server.md`](FEATURE_T3PlanetCredits_Server.md) — server-side spec on `composer.t3planet.cloud`.
 
 All credit-client code ships **inside ns_t3af** (no separate ext). Public OSS-safe — no private secrets baked in.
+
+---
+
+## Revision 2026-12-08 — optional IP lock (default off)
+
+- Server enforces `token_ip_mismatch` only when `ip_lock_enforced = 1` (see server FEATURE).
+- **Credits mode UI** (Providers → **Your credits account** below mode cards): toggle **“Only allow AI from this website”** (default off; plain-language hint). Calls `POST /API/AI/SetIpLock`. Balance exposes `ip_lock_enforced` + `bound_ip`.
+- **Activate / Refresh:** do not clear the stored bearer on `token_ip_mismatch`; refresh no longer requires BindIp first.
+- AJAX: `nst3af_credits_ip_lock` → `CreditModeController::ipLockToggleAction`.
 
 ---
 

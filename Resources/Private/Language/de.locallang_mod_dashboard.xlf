@@ -2115,9 +2115,77 @@
                 <source>T3Planet's hosted AI infrastructure — start in seconds, predictable billing, all features included.</source>
                 <target>Die gehostete KI-Infrastruktur von T3Planet – sekundenschneller Start, vorhersehbare Abrechnung, alle Funktionen inklusive.</target>
             </trans-unit>
+            <trans-unit id="provider.mode.credits.tagline">
+                <source>Hosted AI with simple credit billing.</source>
+                <target>Gehostete KI mit einfacher Credit-Abrechnung.</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.account.title">
+                <source>Your credits account</source>
+                <target>Ihr Credits-Konto</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.account.lead">
+                <source>Support reference and security settings for this website.</source>
+                <target>Support-Referenz und Sicherheitseinstellungen für diese Website.</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.tokenLabel">
+                <source>Support token</source>
+                <target>Support-Token</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.tokenHint">
+                <source>quote this when you contact support</source>
+                <target>bei Support-Anfragen angeben</target>
+            </trans-unit>
             <trans-unit id="provider.mode.credits.tokenReference">
                 <source>Support reference token (quote this when contacting T3Planet):</source>
                 <target>Support-Referenz Token (geben Sie diese an, wenn Sie T3Planet kontaktieren):</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.refreshToken">
+                <source>Refresh token</source>
+                <target>Token erneuern</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.ipLock.label">
+                <source>Only allow AI from this website</source>
+                <target>KI nur von dieser Website aus erlauben</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.ipLock.hint">
+                <source>Usually leave off so you can move or clone this site.</source>
+                <target>In der Regel aus lassen, damit Sie die Website umziehen oder klonen können.</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.ipLock.hintHelp">
+                <source>Leave off while you move between servers or go live. Turn on only if this website always runs from the same hosting.</source>
+                <target>Aus lassen beim Umzug oder Livegang. Nur einschalten, wenn diese Website dauerhaft auf demselben Hosting läuft.</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.ipLock.helpAria">
+                <source>Help: website-only AI</source>
+                <target>Hilfe: KI nur von dieser Website</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.ipLock.bound">
+                <source>Allowed from: %s</source>
+                <target>Erlaubt von: %s</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.ipLock.enableTitle">
+                <source>Only allow AI from this website?</source>
+                <target>KI nur von dieser Website aus erlauben?</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.ipLock.enableBody">
+                <source>Other copies of your site will stop using credits until you turn this off. Use this only if you never run the same credits on another server.</source>
+                <target>Andere Kopien Ihrer Website können keine Credits mehr nutzen, bis Sie dies ausschalten. Nur nutzen, wenn Sie dieselben Credits nicht auf einem zweiten Server betreiben.</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.ipLock.enableOk">
+                <source>Turn on</source>
+                <target>Einschalten</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.ipLock.enabled">
+                <source>Credits are limited to this website’s hosting.</source>
+                <target>Credits sind auf das Hosting dieser Website beschränkt.</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.ipLock.disabled">
+                <source>Restriction turned off. You can move or clone this site without extra steps.</source>
+                <target>Einschränkung aus. Sie können die Website umziehen oder klonen, ohne Zusatzschritte.</target>
+            </trans-unit>
+            <trans-unit id="credits.js.error.title.ipLock">
+                <source>IP lock</source>
+                <target>IP-Sperre</target>
             </trans-unit>
             <trans-unit id="provider.mode.credits.claim.prefix">
                 <source>Bought credits on t3planet.de?</source>
@@ -2126,6 +2194,14 @@
             <trans-unit id="provider.mode.credits.claim.link">
                 <source>Use a claim code</source>
                 <target>Einlösecode verwenden</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.meta.noSetup">
+                <source>No setup</source>
+                <target>Kein Setup</target>
+            </trans-unit>
+            <trans-unit id="provider.mode.credits.meta.allFeatures">
+                <source>All features</source>
+                <target>Alle Funktionen</target>
             </trans-unit>
             <trans-unit id="provider.mode.credits.meta.costEffective">
                 <source>Cost effective</source>
