@@ -25,7 +25,6 @@ use NITSAN\NsT3AF\Api\CreditsUsage;
 use NITSAN\NsT3AF\Api\EmbeddingResponse;
 use NITSAN\NsT3AF\Api\TtsOptions;
 use NITSAN\NsT3AF\Api\TtsResponse;
-use NITSAN\NsT3AF\Credits\CreditsApiErrorCodes;
 use NITSAN\NsT3AF\Credits\Exception\CreditsApiException;
 use NITSAN\NsT3AF\Credits\Service\CreditsApiErrorMessageResolver;
 use NITSAN\NsT3AF\Domain\Model\Provider;
@@ -514,23 +513,19 @@ final class RequestTelemetryService
     }
 
     /**
-     * Rate-limit and concurrency texts only, and only when the language service can translate them.
-     * Every other credits error keeps the generic failure line. A wrapped exception is unwrapped.
+     * Credits API errors map to locallang_credits.xlf when the language service is available.
+     * A wrapped exception is unwrapped.
      */
     private function creditsFailureMessage(\Throwable $error): ?string
     {
-        for ($current = $error; $current !== null; $current = $current->getPrevious()) {
-            if (!$current instanceof CreditsApiException) {
-                continue;
-            }
-            if (!in_array($current->errorCode, [
-                CreditsApiErrorCodes::RATE_LIMITED,
-                CreditsApiErrorCodes::CONCURRENCY_LIMIT,
-            ], true) || ($GLOBALS['LANG'] ?? null) === null) {
-                return null;
-            }
+        if (($GLOBALS['LANG'] ?? null) === null) {
+            return null;
+        }
 
-            return $this->errorMessages->resolve($current);
+        for ($current = $error; $current !== null; $current = $current->getPrevious()) {
+            if ($current instanceof CreditsApiException) {
+                return $this->errorMessages->resolve($current);
+            }
         }
 
         return null;

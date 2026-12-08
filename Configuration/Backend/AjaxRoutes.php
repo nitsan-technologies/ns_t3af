@@ -125,6 +125,12 @@ return [
         'target' => CreditModeController::class . '::refreshTokenAction',
         'methods' => ['POST'],
     ],
+    'nst3af_credits_ip_lock' => [
+        'path' => '/nst3af/credits/ip-lock',
+        'inheritAccessFromModule' => 't3af_dashboard',
+        'target' => CreditModeController::class . '::ipLockToggleAction',
+        'methods' => ['POST'],
+    ],
     'nst3af_credits_dashboard' => [
         'path' => '/nst3af/credits/dashboard',
         'inheritAccessFromModule' => 't3af_dashboard',

@@ -19,6 +19,7 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Credits\Service;
 
+use NITSAN\NsT3AF\Credits\CreditsApiErrorCodes;
 use NITSAN\NsT3AF\Credits\Exception\CreditsApiException;
 use NITSAN\NsT3AF\Credits\Exception\InsufficientCreditsException;
 
@@ -62,6 +63,13 @@ final class CreditsApiErrorMessageResolver
 
         foreach ($exception->extra as $key => $value) {
             $payload[$key] = $value;
+        }
+
+        if (
+            $exception->errorCode === CreditsApiErrorCodes::TOKEN_IP_MISMATCH
+            && !array_key_exists('ip_lock_enforced', $payload)
+        ) {
+            $payload['ip_lock_enforced'] = true;
         }
 
         return $payload;
