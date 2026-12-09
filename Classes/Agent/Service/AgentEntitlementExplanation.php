@@ -133,7 +133,7 @@ final readonly class AgentEntitlementExplanation
         if ($entry->upgradeFromFree) {
             return implode("\n\n", [
                 $this->translator->translate('agent.entitlement.freeUpgradeLead'),
-                $this->translator->translate('agent.entitlement.notPurchasedHint', [$infoUrl]),
+                $this->translator->translate('agent.entitlement.freeUpgradeHint', [$infoUrl]),
             ]);
         }
 
