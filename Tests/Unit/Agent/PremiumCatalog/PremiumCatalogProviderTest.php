@@ -31,7 +31,13 @@ final class PremiumCatalogProviderTest extends TestCase
     protected function tearDown(): void
     {
         $this->resetLoadedExtensions();
+        unset($GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['ns_t3ai']['edition']);
         parent::tearDown();
+    }
+
+    private function markNsT3aiAsFreeEdition(): void
+    {
+        $GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['ns_t3ai']['edition'] = 'free';
     }
 
     public function testFindsTranslationCapability(): void
@@ -158,6 +164,78 @@ final class PremiumCatalogProviderTest extends TestCase
         $provider = new PremiumCatalogProvider(new ExtensionAvailability());
 
         self::assertNull($provider->findMatch('translate this page to German'));
+    }
+
+    public function testFreeEditionUpsellsPremiumOnlyAsks(): void
+    {
+        $this->mockLoadedExtensions(['ns_t3ai']);
+        $this->markNsT3aiAsFreeEdition();
+        $provider = new PremiumCatalogProvider(new ExtensionAvailability());
+
+        $match = $provider->findMatch('translate this page to German');
+
+        self::assertNotNull($match);
+        self::assertSame('ns_t3ai', $match->extensionKey);
+        self::assertTrue($match->upgradeFromFree);
+        self::assertSame('T3AI Premium', $match->label);
+    }
+
+    public function testFreeEditionDoesNotUpsellCoveredSeoAsks(): void
+    {
+        $this->mockLoadedExtensions(['ns_t3ai']);
+        $this->markNsT3aiAsFreeEdition();
+        $provider = new PremiumCatalogProvider(new ExtensionAvailability());
+
+        self::assertNull($provider->findMatch('optimize the SEO meta title and keywords for this page'));
+        self::assertNull($provider->findStandaloneMatch('Write a meta description for this page'));
+    }
+
+    public function testFreeEditionDoesNotUpsellPixabay(): void
+    {
+        $this->mockLoadedExtensions(['ns_t3ai']);
+        $this->markNsT3aiAsFreeEdition();
+        $provider = new PremiumCatalogProvider(new ExtensionAvailability());
+
+        self::assertNull($provider->findMatch('Search Pixabay for a lighthouse photo'));
+    }
+
+    public function testFreeEditionUpsellsPageCreation(): void
+    {
+        $this->mockLoadedExtensions(['ns_t3ai']);
+        $this->markNsT3aiAsFreeEdition();
+        $provider = new PremiumCatalogProvider(new ExtensionAvailability());
+
+        $match = $provider->findMatch('Create a short page about our team');
+
+        self::assertNotNull($match);
+        self::assertTrue($match->upgradeFromFree);
+    }
+
+    public function testFreeEditionStillUpsellsUnsplashAndAdvancedPages(): void
+    {
+        $this->mockLoadedExtensions(['ns_t3ai']);
+        $this->markNsT3aiAsFreeEdition();
+        $provider = new PremiumCatalogProvider(new ExtensionAvailability());
+
+        $unsplash = $provider->findMatch('Search Unsplash for a lighthouse');
+        self::assertNotNull($unsplash);
+        self::assertTrue($unsplash->upgradeFromFree);
+
+        $advanced = $provider->findMatch('Create an advanced page with many sections');
+        self::assertNotNull($advanced);
+        self::assertTrue($advanced->upgradeFromFree);
+    }
+
+    public function testFreeEditionUpsellsImageGeneration(): void
+    {
+        $this->mockLoadedExtensions(['ns_t3ai']);
+        $this->markNsT3aiAsFreeEdition();
+        $provider = new PremiumCatalogProvider(new ExtensionAvailability());
+
+        $match = $provider->findMatch('Generate an image of a modern house with solar panels');
+
+        self::assertNotNull($match);
+        self::assertTrue($match->upgradeFromFree);
     }
 
     public function testStandaloneMatchFindsASingleCleanRequest(): void
