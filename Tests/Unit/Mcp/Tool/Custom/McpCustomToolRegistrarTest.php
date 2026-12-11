@@ -220,6 +220,7 @@ final class McpCustomToolRegistrarTest extends TestCase
     {
         $workspaceList = $this->createMock(WorkspaceListService::class);
         $workspaceList->method('list')->willReturn([]);
+        $workspaceList->method('isWorkspacesExtensionLoaded')->willReturn(true);
 
         $providerResolver = $this->createMock(McpConnectedProviderEnumResolver::class);
         $providerResolver->method('resolveEnum')->willReturn([]);
@@ -232,6 +233,7 @@ final class McpCustomToolRegistrarTest extends TestCase
             new McpWorkspaceEnumResolver($workspaceList),
             $providerResolver,
             new McpModeResolver($settings, new McpModeOverride()),
+            $workspaceList,
         );
     }
 

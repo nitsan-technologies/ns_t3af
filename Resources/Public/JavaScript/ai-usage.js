@@ -22,6 +22,74 @@ if (typeof window !== 'undefined') {
 /** @see NITSAN\NsT3AF\Credits\CreditsProviderIdentifier::IDENTIFIER */
 const T3PLANET_CREDITS_PROVIDER = 't3planet_credits';
 
+/** TYPO3 renders modals on the top document; module iframe CSS does not apply there. */
+const USAGE_DETAIL_MODAL_STYLE_ID = 'aiu-usage-detail-modal-css';
+
+/**
+ * @param {Document} ownerDocument Top-level backend document when the modal is portaled out of the module iframe.
+ */
+function injectUsageDetailModalStyles(ownerDocument) {
+  if (
+    !ownerDocument
+    || !ownerDocument.head
+    || typeof ownerDocument.createElement !== 'function'
+    || ownerDocument.getElementById(USAGE_DETAIL_MODAL_STYLE_ID)
+  ) {
+    return;
+  }
+  const style = ownerDocument.createElement('style');
+  style.id = USAGE_DETAIL_MODAL_STYLE_ID;
+  style.textContent = `
+.aiu-ai-usage-detail-modal .modal-body { padding-top: .75rem; }
+.aiu-ai-usage-detail-modal .aiu-ai-usage-detail__table {
+  border: 1px solid var(--aiu-border, #d7d7d7);
+  border-collapse: separate;
+  border-radius: var(--typo3-component-border-radius, .375rem);
+  border-spacing: 0;
+  margin-bottom: 0;
+  overflow: hidden;
+  table-layout: fixed;
+  width: 100%;
+}
+.aiu-ai-usage-detail-modal .aiu-ai-usage-detail__col-label { width: 38%; }
+.aiu-ai-usage-detail-modal .aiu-ai-usage-detail__col-value { width: 62%; }
+.aiu-ai-usage-detail-modal .aiu-ai-usage-detail__divider th {
+  background: var(--typo3-surface-container-low, #f5f5f5);
+  border-top: 1px solid var(--aiu-border, #d7d7d7);
+  font-size: .875rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  padding: .6rem .75rem;
+  text-align: left;
+  text-transform: uppercase;
+}
+.aiu-ai-usage-detail-modal .aiu-ai-usage-detail__divider:first-child th { border-top: 0; }
+.aiu-ai-usage-detail-modal .aiu-ai-usage-detail__table tbody tr:not(.aiu-ai-usage-detail__divider) th[scope="row"] {
+  background: var(--typo3-surface-container-low, #f8f9fa);
+  border-top: 1px solid var(--aiu-border, #d7d7d7);
+  font-size: .8125rem;
+  font-weight: 600;
+  padding: .5rem .75rem;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+.aiu-ai-usage-detail-modal .aiu-ai-usage-detail__table tbody tr:not(.aiu-ai-usage-detail__divider) td {
+  background: var(--typo3-card-bg, #fff);
+  border-top: 1px solid var(--aiu-border, #d7d7d7);
+  font-size: .875rem;
+  padding: .5rem .75rem;
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+}
+.aiu-ai-usage-detail-modal .aiu-ai-usage-detail__callout { margin: 0; }
+.aiu-ai-usage-detail-modal .aiu-ai-usage-detail__callout.callout { display: block; }
+.aiu-ai-usage-detail-modal .aiu-ai-usage-detail__callout .callout-body { display: block; width: 100%; }
+`;
+  ownerDocument.head.appendChild(style);
+}
+
 /** @type {Set<string>} */
 const TOKEN_META_KEYS = new Set([
   'tokens',
@@ -304,15 +372,6 @@ function buildSectionDividerRow(title) {
 }
 
 /**
- * @param {string} html
- */
-function buildCalloutRow(html) {
-  return '<tr class="aiu-ai-usage-detail__callout-row">'
-    + `<td colspan="2">${html}</td>`
-    + '</tr>';
-}
-
-/**
  * @param {string} rowsHtml
  */
 function buildDetailTable(rowsHtml) {
@@ -400,12 +459,11 @@ function buildUsageDetailContent(scope, button) {
       : '';
 
     const callout = `<div class="aiu-ai-usage-detail__callout callout callout-danger mb-0">`
-      + `<div class="callout-title">${escapeHtml(labels.errorMessage)}</div>`
       + `<div class="callout-body">${escapeHtml(summaryText)}${technicalBlock}</div>`
       + '</div>';
 
     errorRows = buildSectionDividerRow(labels.sectionError)
-      + buildCalloutRow(callout)
+      + buildDetailRowHtml(labels.errorMessage, callout)
       + errorDetailRows.join('');
   }
 
@@ -466,6 +524,7 @@ function openUsageDetailModal(scope, button) {
   });
 
   modal.addEventListener('typo3-modal-shown', () => {
+    injectUsageDetailModalStyles(modal.ownerDocument);
     const body = modal.querySelector('.modal-body');
     if (body) {
       body.innerHTML = html;

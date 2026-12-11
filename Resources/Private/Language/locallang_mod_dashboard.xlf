@@ -1612,17 +1612,71 @@
       <trans-unit id="provider.mode.credits.body" resname="provider.mode.credits.body">
         <source>T3Planet's hosted AI infrastructure — start in seconds, predictable billing, all features included.</source>
       </trans-unit>
+      <trans-unit id="provider.mode.credits.tagline" resname="provider.mode.credits.tagline">
+        <source>Hosted AI with simple credit billing.</source>
+      </trans-unit>
+      <trans-unit id="provider.mode.credits.account.title" resname="provider.mode.credits.account.title">
+        <source>Your credits account</source>
+      </trans-unit>
+      <trans-unit id="provider.mode.credits.account.lead" resname="provider.mode.credits.account.lead">
+        <source>Support reference and security settings for this website.</source>
+      </trans-unit>
+      <trans-unit id="provider.mode.credits.tokenLabel" resname="provider.mode.credits.tokenLabel">
+        <source>Support token</source>
+      </trans-unit>
+      <trans-unit id="provider.mode.credits.tokenHint" resname="provider.mode.credits.tokenHint">
+        <source>quote this when you contact support</source>
+      </trans-unit>
       <trans-unit id="provider.mode.credits.tokenReference" resname="provider.mode.credits.tokenReference">
         <source>Support reference token (quote this when contacting T3Planet):</source>
       </trans-unit>
       <trans-unit id="provider.mode.credits.refreshToken" resname="provider.mode.credits.refreshToken">
         <source>Refresh token</source>
       </trans-unit>
+      <trans-unit id="provider.mode.credits.ipLock.label" resname="provider.mode.credits.ipLock.label">
+        <source>Only allow AI from this website</source>
+      </trans-unit>
+      <trans-unit id="provider.mode.credits.ipLock.hint" resname="provider.mode.credits.ipLock.hint">
+        <source>Usually leave off so you can move or clone this site.</source>
+      </trans-unit>
+      <trans-unit id="provider.mode.credits.ipLock.hintHelp" resname="provider.mode.credits.ipLock.hintHelp">
+        <source>Leave off while you move between servers or go live. Turn on only if this website always runs from the same hosting.</source>
+      </trans-unit>
+      <trans-unit id="provider.mode.credits.ipLock.helpAria" resname="provider.mode.credits.ipLock.helpAria">
+        <source>Help: website-only AI</source>
+      </trans-unit>
+      <trans-unit id="provider.mode.credits.ipLock.bound" resname="provider.mode.credits.ipLock.bound">
+        <source>Allowed from: %s</source>
+      </trans-unit>
+      <trans-unit id="provider.mode.credits.ipLock.enableTitle" resname="provider.mode.credits.ipLock.enableTitle">
+        <source>Only allow AI from this website?</source>
+      </trans-unit>
+      <trans-unit id="provider.mode.credits.ipLock.enableBody" resname="provider.mode.credits.ipLock.enableBody">
+        <source>Other copies of your site will stop using credits until you turn this off. Use this only if you never run the same credits on another server.</source>
+      </trans-unit>
+      <trans-unit id="provider.mode.credits.ipLock.enableOk" resname="provider.mode.credits.ipLock.enableOk">
+        <source>Turn on</source>
+      </trans-unit>
+      <trans-unit id="provider.mode.credits.ipLock.enabled" resname="provider.mode.credits.ipLock.enabled">
+        <source>Credits are limited to this website’s hosting.</source>
+      </trans-unit>
+      <trans-unit id="provider.mode.credits.ipLock.disabled" resname="provider.mode.credits.ipLock.disabled">
+        <source>Restriction turned off. You can move or clone this site without extra steps.</source>
+      </trans-unit>
+      <trans-unit id="credits.js.error.title.ipLock" resname="credits.js.error.title.ipLock">
+        <source>IP lock</source>
+      </trans-unit>
       <trans-unit id="provider.mode.credits.claim.prefix" resname="provider.mode.credits.claim.prefix">
         <source>Bought credits on t3planet.de?</source>
       </trans-unit>
       <trans-unit id="provider.mode.credits.claim.link" resname="provider.mode.credits.claim.link">
         <source>Use a claim code</source>
+      </trans-unit>
+      <trans-unit id="provider.mode.credits.meta.noSetup" resname="provider.mode.credits.meta.noSetup">
+        <source>No setup</source>
+      </trans-unit>
+      <trans-unit id="provider.mode.credits.meta.allFeatures" resname="provider.mode.credits.meta.allFeatures">
+        <source>All features</source>
       </trans-unit>
       <trans-unit id="provider.mode.credits.meta.costEffective" resname="provider.mode.credits.meta.costEffective">
         <source>Cost effective</source>

@@ -87,6 +87,29 @@ class T3PlanetApiClient
     }
 
     /**
+     * Opt-in/out of IP enforcement on the Credits account (POST /API/AI/SetIpLock.php).
+     *
+     * @return array<string, mixed>
+     */
+    public function setIpLock(
+        #[\SensitiveParameter]
+        string $bearerToken,
+        bool $enable,
+        string $domain = '',
+        ?string $declaredIp = null,
+    ): array {
+        $body = ['enable' => $enable];
+        if ($domain !== '') {
+            $body['domain'] = $domain;
+        }
+        if ($declaredIp !== null && trim($declaredIp) !== '') {
+            $body['declared_ip'] = trim($declaredIp);
+        }
+
+        return $this->http->postJson('SetIpLock', $body, $bearerToken);
+    }
+
+    /**
      * @deprecated License-anchored mint; server still accepts this during rollout.
      *
      * @return array<string, mixed>

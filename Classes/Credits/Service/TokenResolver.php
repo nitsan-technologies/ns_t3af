@@ -204,6 +204,15 @@ class TokenResolver
                     // the token exactly as it is and surface the error for the admin to act on.
                     throw $exception;
                 }
+                // token_ip_mismatch: server no longer blocks auth by default; keep stored bearer.
+                if ($exception->errorCode === CreditsApiErrorCodes::TOKEN_IP_MISMATCH) {
+                    return [
+                        'action' => 'unchanged',
+                        'token' => $token,
+                        'already_bound' => true,
+                        'bound_ip' => '',
+                    ];
+                }
                 if (!self::isIpConflict($exception)) {
                     throw $exception;
                 }
@@ -293,7 +302,8 @@ class TokenResolver
     }
 
     /**
-     * Replace exposed Bearer with a new secret on the same IP-bound account.
+     * Replace exposed Bearer with a new secret on the same account.
+     * Server requires IP match only when the customer enabled IP lock.
      */
     public function refreshBearerToken(): string
     {
@@ -302,7 +312,6 @@ class TokenResolver
             throw new CreditsApiException('token_missing', 401, 'No stored bearer token to refresh');
         }
 
-        $this->ensureIpBound($current);
         $domain = $this->domainResolver->resolve();
         $payload = $this->apiClient->refreshBearerToken($current, $domain, $this->licenseContactResolver->resolve());
         $token = $this->responseGuard->guardClaimTokenResponse($payload);
@@ -312,6 +321,29 @@ class TokenResolver
         $this->apiResponseCache->flush();
 
         return $token;
+    }
+
+    /**
+     * Enable or disable optional IP lock on the Credits account.
+     *
+     * @return array{ip_lock_enforced: bool, bound_ip: string, rebound: bool}
+     */
+    public function setIpLock(bool $enable): array
+    {
+        $token = $this->runtimeSettings->getTokenPlain();
+        if ($token === null || $token === '') {
+            throw new CreditsApiException('token_missing', 401, 'No stored bearer token for IP lock');
+        }
+
+        $domain = $this->domainResolver->resolve();
+        $payload = $this->apiClient->setIpLock($token, $enable, $domain);
+        $this->apiResponseCache->flush();
+
+        return [
+            'ip_lock_enforced' => (bool) ($payload['ip_lock_enforced'] ?? $enable),
+            'bound_ip' => trim((string) ($payload['bound_ip'] ?? '')),
+            'rebound' => (bool) ($payload['rebound'] ?? false),
+        ];
     }
 
     /**

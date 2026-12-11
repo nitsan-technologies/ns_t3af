@@ -1135,6 +1135,18 @@
                 <source>Live</source>
                 <target>Live</target>
             </trans-unit>
+            <trans-unit id="module.mcpServer.workspace.notInstalled">
+                <source>Live (Workspaces not installed)</source>
+                <target>Live (Workspaces nicht installiert)</target>
+            </trans-unit>
+            <trans-unit id="module.mcpServer.workspace.liveBadge">
+                <source>Live</source>
+                <target>Live</target>
+            </trans-unit>
+            <trans-unit id="module.mcpServer.workspace.liveBadgeTooltip">
+                <source>Live mode only. Install EXT:workspaces to enable draft workspaces.</source>
+                <target>Nur Live-Modus. Installieren Sie EXT:workspaces, um Entwurfs-Arbeitsbereiche zu nutzen.</target>
+            </trans-unit>
             <trans-unit id="module.mcpServer.workspace.missingLead">
                 <source>No draft workspace exists yet. MCP changes should be staged in a workspace before publishing to Live.</source>
                 <target>No draft workspace exists yet. MCP-Änderungen sollten vor der Veröffentlichung in Live in einem Arbeitsbereich bereitgestellt werden.</target>

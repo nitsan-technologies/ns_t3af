@@ -351,10 +351,7 @@ final class TokenResolverTest extends TestCase
         );
 
         $api = $this->createMock(T3PlanetApiClient::class);
-        $api->expects(self::once())->method('bindIp')->willReturn([
-            'bound_ip' => '127.0.0.1',
-            'already_bound' => true,
-        ]);
+        $api->expects(self::never())->method('bindIp');
         $api->expects(self::once())->method('refreshBearerToken')->with(
             'old-token-' . str_repeat('0', 54),
             self::anything(),
@@ -432,7 +429,7 @@ final class TokenResolverTest extends TestCase
         self::assertSame('ip-owner-token-xyz12', $result['token']);
     }
 
-    public function testActivateTrialTokenRethrowsOtherBindErrors(): void
+    public function testActivateTrialTokenKeepsBearerOnIpMismatch(): void
     {
         $api = $this->createMock(T3PlanetApiClient::class);
         $api->method('bindIp')->willThrowException(
@@ -461,8 +458,51 @@ final class TokenResolverTest extends TestCase
             new CreditsApiResponseGuard(),
         );
 
-        $this->expectException(\NITSAN\NsT3AF\Credits\Exception\CreditsApiException::class);
-        $resolver->activateTrialToken();
+        $result = $resolver->activateTrialToken();
+        self::assertSame('unchanged', $result['action']);
+        self::assertSame('some-token', $result['token']);
+    }
+
+    public function testSetIpLockCallsApiAndFlushesCache(): void
+    {
+        $cipher = new CredentialCipher();
+        $token = 'lock-token-' . str_repeat('a', 53);
+        $repository = $this->createMock(RuntimeSettingsRepository::class);
+        $repository->method('findSingleton')->willReturn([
+            'token_enc' => $cipher->encrypt($token),
+            't3planet_api_base_url' => 'https://composer.example',
+        ]);
+        $runtime = new RuntimeSettingsService(
+            $repository,
+            $cipher,
+            new \TYPO3\CMS\Core\Configuration\ExtensionConfiguration(),
+        );
+
+        $api = $this->createMock(T3PlanetApiClient::class);
+        $api->expects(self::once())->method('setIpLock')->with($token, true, self::anything(), null)->willReturn([
+            'status' => true,
+            'ip_lock_enforced' => true,
+            'bound_ip' => '203.0.113.10',
+            'rebound' => true,
+        ]);
+
+        $apiResponseCache = $this->createMock(\NITSAN\NsT3AF\Credits\Contract\CreditsApiResponseCacheInterface::class);
+        $apiResponseCache->expects(self::once())->method('flush');
+
+        $resolver = new TokenResolver(
+            $api,
+            $runtime,
+            new \NITSAN\NsT3AF\Cache\Typo3CacheFacade(new NullFrontend('test')),
+            $apiResponseCache,
+            $this->domainResolver($runtime),
+            $this->contactResolver(),
+            new CreditsApiResponseGuard(),
+        );
+
+        $result = $resolver->setIpLock(true);
+        self::assertTrue($result['ip_lock_enforced']);
+        self::assertSame('203.0.113.10', $result['bound_ip']);
+        self::assertTrue($result['rebound']);
     }
 
     /**

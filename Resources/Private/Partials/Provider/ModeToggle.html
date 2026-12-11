@@ -1,172 +1,231 @@
 <html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers"
       xmlns:core="http://typo3.org/ns/TYPO3/CMS/Core/ViewHelpers"
       data-namespace-typo3-fluid="true">
-<div id="aiu-providers-mode-toggle"
-     class="card aiu-mode aiu-providers-mode mb-3"
-     role="radiogroup"
-     aria-label="AI Provider Mode"
+<div class="aiu-providers-mode-shell mb-3"
      data-aiu-providers-credits-root
      data-nst3af-credits-mode
      data-credits-feature-available="{f:if(condition: '{creditsFeatureAvailable} == 1', then: '1', else: '0')}"
      data-credits-needs-contact="{f:if(condition: '{creditsNeedsContact} == 1', then: '1', else: '0')}"
      data-credits-active="{f:if(condition: '{creditsModeActive} == 1', then: '1', else: '0')}"
      data-credit-mode="{f:if(condition: '{creditsModeEnabled} == 1', then: '1', else: '0')}">
-    <div class="card-header">
-        <div class="card-header-body pb-3">
-            <h2 class="card-title h6 mb-0">
-                <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.title"
-                             default="AI Provider Mode" />
-            </h2>
-            <span class="card-subtitle">
-                <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.sub"
-                             default="How AI requests are fulfilled across all TYPO3 AI extensions" />
-            </span>
-        </div>
-    </div>
-
-    <div class="card-body p-0">
-        <div class="aiu-mode__options">
-            <div class="aiu-mode__card aiu-mode__card--ownkeys{f:if(condition: '{creditsModeEnabled} == 1', then: '', else: ' is-active')}"
-                 data-aiu-providers-mode="ownkeys"
-                 data-credits-mode="ownkeys"
-                 role="radio"
-                 tabindex="0"
-                 aria-checked="{f:if(condition: '{creditsModeEnabled} == 1', then: 'false', else: 'true')}">
-                <div class="aiu-mode__content">
-                    <div class="aiu-mode__title-row">
-                        <span class="form-check aiu-mode__radio mb-0">
-                            <input class="form-check-input"
-                                   type="radio"
-                                   name="aiu-provider-mode"
-                                   id="aiu-mode-radio-ownkeys"
-                                   value="ownkeys"
-                                   data-aiu-mode-radio="ownkeys"
-                                   <f:if condition="{creditsModeEnabled} != 1">checked="checked"</f:if> />
-                        </span>
-                        <core:icon identifier="actions-key" size="small" />
-                        <span class="aiu-mode__title">
-                            <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.ownKeys.title"
-                                         default="Your Own API Keys" />
-                        </span>
-                        <span class="badge badge-default">
-                            <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.ownKeys.advanced"
-                                         default="Advanced" />
-                        </span>
-                        <span class="badge badge-success ms-auto{f:if(condition: '{creditsModeEnabled} == 1', then: ' is-hidden', else: '')}"
-                              data-ownkeys-active-badge>
-                            <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:dashboard.mode.active"
-                                         default="Active" />
-                        </span>
-                    </div>
-                    <p class="aiu-mode__desc">
-                        <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.ownKeys.body"
-                                     default="Connect your own OpenAI, Anthropic, Ollama, or any OpenAI-compatible provider. You control the billing directly with the provider." />
-                    </p>
-                    <div class="aiu-mode__meta aiu-mode__meta--summary">
-                        <span>{providers -> f:count()} providers configured</span>
-                        <span>{activeProviderCount} active</span>
-                        <span>
-                            <f:if condition="{defaultIdentifier} != ''">
-                                <f:then>1 default ({defaultIdentifier})</f:then>
-                                <f:else>0 default</f:else>
-                            </f:if>
-                        </span>
-                    </div>
-                </div>
+    <div id="aiu-providers-mode-toggle"
+         class="card aiu-mode aiu-providers-mode mb-0"
+         role="radiogroup"
+         aria-label="AI Provider Mode">
+        <div class="card-header">
+            <div class="card-header-body pb-3">
+                <h2 class="card-title mb-0">
+                    <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.title"
+                                 default="AI Provider Mode" />
+                </h2>
+                <span class="card-subtitle">
+                    <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.sub"
+                                 default="How AI requests are fulfilled across all TYPO3 AI extensions" />
+                </span>
             </div>
+        </div>
 
-            <div class="aiu-mode__card aiu-mode__card--credits{f:if(condition: '{creditsFeatureAvailable} == 0', then: ' is-disabled')}{f:if(condition: '{creditsModeEnabled} == 1', then: ' is-active')}"
-                data-aiu-providers-mode="credits"
-                data-credits-mode="credits"
-                role="radio"
-                tabindex="{f:if(condition: '{creditsFeatureAvailable} == 0', then: '-1', else: '0')}"
-                aria-disabled="{f:if(condition: '{creditsFeatureAvailable} == 0', then: 'true', else: 'false')}"
-                aria-checked="{f:if(condition: '{creditsModeEnabled} == 1', then: 'true', else: 'false')}">
-                <div class="aiu-mode__content">
-                    <div class="aiu-mode__title-row">
-                        <span class="form-check aiu-mode__radio mb-0">
-                            <input class="form-check-input"
-                                   type="radio"
-                                   name="aiu-provider-mode"
-                                   id="aiu-mode-radio-credits"
-                                   value="credits"
-                                   data-aiu-mode-radio="credits"
-                                   <f:if condition="{creditsFeatureAvailable} == 0">disabled="disabled"</f:if>
-                                   <f:if condition="{creditsModeEnabled} == 1">checked="checked"</f:if> />
-                        </span>
-                        <core:icon identifier="actions-wallet" size="small" />
-                        <span class="aiu-mode__title">
-                            <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.title"
-                                            default="T3Planet Credits" />
-                        </span>
-                        <f:if condition="{creditsFeatureAvailable} == 0">
-                            <f:then>
-                                <span class="badge badge-default ms-auto">
-                                    <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.comingSoon"
-                                                    default="Coming soon" />
-                                </span>
-                            </f:then>
-                            <f:else>
-                                <span class="badge badge-warning">
-                                    <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.recommended"
-                                                 default="Recommended" />
-                                </span>
-                                <span class="badge badge-success ms-auto{f:if(condition: '{creditsModeActive} == 1', then: '', else: ' is-hidden')}"
-                                        data-credits-active-badge>
-                                    <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:dashboard.mode.active"
-                                                 default="Active" />
-                                </span>
-                                <button type="button"
-                                        class="btn btn-primary btn-sm ms-auto{f:if(condition: '{creditsModeEnabled} == 1', then: '', else: ' is-hidden')}{f:if(condition: '{creditsModeActive} == 1', then: ' is-hidden', else: '')}"
-                                        data-credits-activate>
-                                    <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.activate"
-                                                    default="Activate" />
-                                </button>
-                            </f:else>
-                        </f:if>
-                    </div>
-                    <p class="aiu-mode__desc">
-                        <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.body"
-                                        default="T3Planet's hosted AI infrastructure — start in seconds, predictable billing, all features included." />
-                    </p>
-                    <f:if condition="{creditsFeatureAvailable} == 1">
-                        <div class="aiu-mode__token{f:if(condition: '{creditsBearerToken} != \'\'', else: ' is-hidden')}"
-                            data-credits-token-display>
-                            <p class="aiu-mode__token-label mb-0">
-                                <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.tokenReference"
-                                                default="Support reference token (quote this when contacting T3Planet):" />
-                            </p>
-                            <div class="aiu-mode__token-row">
-                                <code class="aiu-mode__token-value">{creditsBearerToken}</code>
-                                <button type="button"
-                                        class="btn btn-default btn-sm aiu-mode__token-refresh"
-                                        data-credits-refresh-token>
-                                    <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.refreshToken"
-                                                  default="Refresh token" />
-                                </button>
-                            </div>
-                        </div>
-                    </f:if>
-                    <div class="aiu-mode__meta">
-                        <span class="ok"><core:icon identifier="actions-check" size="small" /> No setup</span>
-                        <span class="ok"><core:icon identifier="actions-check" size="small" /> All features</span>
-                        <span class="ok"><core:icon identifier="actions-check" size="small" /> <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.meta.costEffective" default="Cost effective" /></span>
-                    </div>
-                    <f:if condition="{creditsFeatureAvailable} == 1">
-                        <div class="aiu-mode__meta aiu-mode__meta--action{f:if(condition: '{creditsModeActive} == 1', then: ' is-hidden', else: '')}">
-                            <span>
-                                <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.claim.prefix"
-                                             default="Bought credits on t3planet.de?" />
-                                <button type="button" class="aiu-mode__claim-link" data-credits-claim-open>
-                                    <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.claim.link"
-                                                 default="Use a claim code" />
-                                </button>
+        <div class="card-body p-0">
+            <div class="aiu-mode__options">
+                <div class="aiu-mode__card aiu-mode__card--ownkeys{f:if(condition: '{creditsModeEnabled} == 1', then: '', else: ' is-active')}"
+                     data-aiu-providers-mode="ownkeys"
+                     data-credits-mode="ownkeys"
+                     role="radio"
+                     tabindex="0"
+                     aria-checked="{f:if(condition: '{creditsModeEnabled} == 1', then: 'false', else: 'true')}">
+                    <div class="aiu-mode__content">
+                        <div class="aiu-mode__title-row">
+                            <span class="form-check aiu-mode__radio mb-0">
+                                <input class="form-check-input"
+                                       type="radio"
+                                       name="aiu-provider-mode"
+                                       id="aiu-mode-radio-ownkeys"
+                                       value="ownkeys"
+                                       data-aiu-mode-radio="ownkeys"
+                                       <f:if condition="{creditsModeEnabled} != 1">checked="checked"</f:if> />
+                            </span>
+                            <core:icon identifier="actions-key" size="small" />
+                            <span class="aiu-mode__title">
+                                <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.ownKeys.title"
+                                             default="Your Own API Keys" />
+                            </span>
+                            <span class="badge badge-default">
+                                <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.ownKeys.advanced"
+                                             default="Advanced" />
+                            </span>
+                            <span class="badge badge-success ms-auto{f:if(condition: '{creditsModeEnabled} == 1', then: ' is-hidden', else: '')}"
+                                  data-ownkeys-active-badge>
+                                <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:dashboard.mode.active"
+                                             default="Active" />
                             </span>
                         </div>
-                    </f:if>
+                        <p class="card-text small text-variant mb-3 aiu-mode__desc">
+                            <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.ownKeys.body"
+                                         default="Connect your own OpenAI, Anthropic, Ollama, or any OpenAI-compatible provider. You control the billing directly with the provider." />
+                        </p>
+                        <div class="aiu-mode__meta aiu-mode__meta--summary small text-variant">
+                            <span>{providers -> f:count()} providers configured</span>
+                            <span>{activeProviderCount} active</span>
+                            <span>
+                                <f:if condition="{defaultIdentifier} != ''">
+                                    <f:then>1 default ({defaultIdentifier})</f:then>
+                                    <f:else>0 default</f:else>
+                                </f:if>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="aiu-mode__card aiu-mode__card--credits{f:if(condition: '{creditsFeatureAvailable} == 0', then: ' is-disabled')}{f:if(condition: '{creditsModeEnabled} == 1', then: ' is-active')}"
+                    data-aiu-providers-mode="credits"
+                    data-credits-mode="credits"
+                    role="radio"
+                    tabindex="{f:if(condition: '{creditsFeatureAvailable} == 0', then: '-1', else: '0')}"
+                    aria-disabled="{f:if(condition: '{creditsFeatureAvailable} == 0', then: 'true', else: 'false')}"
+                    aria-checked="{f:if(condition: '{creditsModeEnabled} == 1', then: 'true', else: 'false')}">
+                    <div class="aiu-mode__content">
+                        <div class="aiu-mode__title-row">
+                            <span class="form-check aiu-mode__radio mb-0">
+                                <input class="form-check-input"
+                                       type="radio"
+                                       name="aiu-provider-mode"
+                                       id="aiu-mode-radio-credits"
+                                       value="credits"
+                                       data-aiu-mode-radio="credits"
+                                       <f:if condition="{creditsFeatureAvailable} == 0">disabled="disabled"</f:if>
+                                       <f:if condition="{creditsModeEnabled} == 1">checked="checked"</f:if> />
+                            </span>
+                            <core:icon identifier="actions-wallet" size="small" />
+                            <span class="aiu-mode__title">
+                                <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.title"
+                                                default="T3Planet Credits" />
+                            </span>
+                            <f:if condition="{creditsFeatureAvailable} == 0">
+                                <f:then>
+                                    <span class="badge badge-default ms-auto">
+                                        <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.comingSoon"
+                                                        default="Coming soon" />
+                                    </span>
+                                </f:then>
+                                <f:else>
+                                    <span class="badge badge-warning{f:if(condition: '{creditsModeActive} == 1', then: ' is-hidden', else: '')}"
+                                          data-credits-recommended-badge>
+                                        <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.recommended"
+                                                     default="Recommended" />
+                                    </span>
+                                    <span class="badge badge-success ms-auto{f:if(condition: '{creditsModeActive} == 1', then: '', else: ' is-hidden')}"
+                                            data-credits-active-badge>
+                                        <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:dashboard.mode.active"
+                                                     default="Active" />
+                                    </span>
+                                    <button type="button"
+                                            class="btn btn-primary btn-sm ms-auto{f:if(condition: '{creditsModeEnabled} == 1', then: '', else: ' is-hidden')}{f:if(condition: '{creditsModeActive} == 1', then: ' is-hidden', else: '')}"
+                                            data-credits-activate>
+                                        <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.activate"
+                                                        default="Activate" />
+                                    </button>
+                                </f:else>
+                            </f:if>
+                        </div>
+                        <p class="card-text small text-variant mb-3 aiu-mode__desc"
+                           data-credits-card-pitch>
+                            <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.body"
+                                            default="T3Planet's hosted AI infrastructure — start in seconds, predictable billing, all features included." />
+                        </p>
+                        <div class="aiu-mode__meta small text-variant"
+                             data-credits-card-benefits>
+                            <span class="ok"><core:icon identifier="actions-check" size="small" />
+                                <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.meta.noSetup"
+                                             default="No setup" />
+                            </span>
+                            <span class="ok"><core:icon identifier="actions-check" size="small" />
+                                <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.meta.allFeatures"
+                                             default="All features" />
+                            </span>
+                            <span class="ok"><core:icon identifier="actions-check" size="small" />
+                                <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.meta.costEffective"
+                                             default="Cost effective" />
+                            </span>
+                        </div>
+                        <f:if condition="{creditsFeatureAvailable} == 1">
+                            <div class="aiu-mode__meta aiu-mode__meta--action small text-variant"
+                                 data-credits-card-claim>
+                                <span>
+                                    <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.claim.prefix"
+                                                 default="Bought credits on t3planet.de?" />
+                                    <button type="button" class="aiu-mode__claim-link" data-credits-claim-open>
+                                        <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.claim.link"
+                                                     default="Use a claim code" />
+                                    </button>
+                                </span>
+                            </div>
+                        </f:if>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
+
+    <f:if condition="{creditsFeatureAvailable} == 1">
+        <div class="card card-size-small aiu-credits-account-card mt-3{f:if(condition: '{creditsModeActive} == 1', then: '', else: ' is-hidden')}"
+             data-credits-account
+             aria-labelledby="aiu-credits-account-heading">
+            <div class="card-header">
+                <div class="card-header-body">
+                    <h3 class="card-title mb-0" id="aiu-credits-account-heading">
+                        <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.account.title"
+                                     default="Your credits account" />
+                    </h3>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="aiu-mode__token{f:if(condition: '{creditsBearerToken} != \'\'', else: ' is-hidden')}"
+                     data-credits-token-display>
+                    <label class="form-label mb-1">
+                        <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.tokenLabel"
+                                     default="Support token" />
+                        <span class="text-variant fw-normal">
+                            — <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.tokenHint"
+                                           default="quote this when you contact support" />
+                        </span>
+                    </label>
+                    <div class="aiu-mode__token-row">
+                        <code class="aiu-mode__token-value">{creditsBearerToken}</code>
+                        <button type="button"
+                                class="btn btn-default btn-sm aiu-mode__token-refresh"
+                                data-credits-refresh-token>
+                            <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.refreshToken"
+                                          default="Refresh token" />
+                        </button>
+                    </div>
+                </div>
+                <f:variable name="ipLockHelpText" value="{f:translate(key: 'LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.ipLock.hintHelp')}" />
+                <f:variable name="ipLockHelpAria" value="{f:translate(key: 'LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.ipLock.helpAria')}" />
+                <div class="aiu-mode__ip-lock"
+                     data-credits-ip-lock>
+                    <div class="d-flex align-items-start gap-1 mb-1">
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   role="switch"
+                                   id="aiu-credits-ip-lock"
+                                   data-credits-ip-lock-toggle />
+                            <label class="form-check-label" for="aiu-credits-ip-lock">
+                                <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.ipLock.label"
+                                             default="Only allow AI from this website" />
+                            </label>
+                        </div>
+                        <f:render partial="Module/FieldHelpIcon"
+                                  arguments="{helpTitle: '', helpText: ipLockHelpText, ariaLabel: ipLockHelpAria}" />
+                    </div>
+                    <p class="small text-variant mb-0" data-credits-ip-lock-hint>
+                        <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:provider.mode.credits.ipLock.hint"
+                                     default="Usually leave off so you can move or clone this site." />
+                    </p>
+                    <p class="small text-variant mb-0 is-hidden" data-credits-ip-lock-bound></p>
+                </div>
+            </div>
+        </div>
+    </f:if>
 </div>
 </html>

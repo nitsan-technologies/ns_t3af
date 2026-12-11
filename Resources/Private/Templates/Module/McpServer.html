@@ -64,21 +64,23 @@
             </div>
             <div class="aiu-mcp-topbar__actions">
                 <div class="aiu-mcp-topbar__controls-row">
-                    <div class="aiu-mcp-topbar__field">
-                        <label class="form-label mb-0" for="mcp-workspace-select">
-                            <f:translate key="{ll}:module.mcpServer.workspace.label" />
-                        </label>
-                        <select id="mcp-workspace-select" class="form-select" data-mcp-workspace>
-                            <f:for each="{mcpWorkspaces}" as="ws">
-                                <option value="{ws.uid}">
-                                    <f:if condition="{ws.uid} == 0">
-                                        <f:then><f:translate key="{ll}:module.mcpServer.workspace.live" /></f:then>
-                                        <f:else>{ws.title}</f:else>
-                                    </f:if>
-                                </option>
-                            </f:for>
-                        </select>
-                    </div>
+                    <f:if condition="{mcpWorkspacesLoaded} == 1">
+                        <div class="aiu-mcp-topbar__field">
+                            <label class="form-label mb-0" for="mcp-workspace-select">
+                                <f:translate key="{ll}:module.mcpServer.workspace.label" />
+                            </label>
+                            <select id="mcp-workspace-select" class="form-select" data-mcp-workspace>
+                                <f:for each="{mcpWorkspaces}" as="ws">
+                                    <option value="{ws.uid}">
+                                        <f:if condition="{ws.uid} == 0">
+                                            <f:then><f:translate key="{ll}:module.mcpServer.workspace.live" /></f:then>
+                                            <f:else>{ws.title}</f:else>
+                                        </f:if>
+                                    </option>
+                                </f:for>
+                            </select>
+                        </div>
+                    </f:if>
                     <div class="aiu-mcp-topbar__field">
                         <label class="form-label mb-0" for="mcp-mode-select">
                             <f:translate key="{ll}:module.mcpServer.mode.label" />

@@ -19,12 +19,16 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Controller\Backend;
 
+use NITSAN\NsT3AF\Access\AiUniverseRecordMap;
+use NITSAN\NsT3AF\Access\ModuleTabAccessService;
+use NITSAN\NsT3AF\Access\RecordAccessEnforcer;
 use NITSAN\NsT3AF\Service\BrandContextDocumentExtractor;
 use NITSAN\NsT3AF\Service\BrandContextResearchService;
 use NITSAN\NsT3AF\Service\SiteStorageContext;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UploadedFileInterface;
+use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Http\JsonResponse;
 use TYPO3\CMS\Core\Localization\LanguageService;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
@@ -42,6 +46,8 @@ final class BrandContextAjaxController
         private readonly BrandContextDocumentExtractor $documentExtractor,
         private readonly SiteStorageContext $siteStorageContext,
         private readonly LanguageServiceFactory $languageServiceFactory,
+        private readonly RecordAccessEnforcer $recordAccessEnforcer,
+        private readonly ModuleTabAccessService $moduleTabAccessService,
     ) {}
 
     public function researchAction(ServerRequestInterface $request): ResponseInterface
@@ -49,6 +55,11 @@ final class BrandContextAjaxController
         $siteError = $this->requireSiteStorage($request);
         if ($siteError instanceof JsonResponse) {
             return $siteError;
+        }
+
+        $accessError = $this->denyUnlessCanUseBrandContextAjax();
+        if ($accessError instanceof JsonResponse) {
+            return $accessError;
         }
 
         $body = $request->getParsedBody();
@@ -92,6 +103,11 @@ final class BrandContextAjaxController
         $siteError = $this->requireSiteStorage($request);
         if ($siteError instanceof JsonResponse) {
             return $siteError;
+        }
+
+        $accessError = $this->denyUnlessCanUseBrandContextAjax();
+        if ($accessError instanceof JsonResponse) {
+            return $accessError;
         }
 
         $uploaded = $this->collectUploadedFiles($request);
@@ -148,6 +164,24 @@ final class BrandContextAjaxController
                 }
             }
         }
+    }
+
+    private function denyUnlessCanUseBrandContextAjax(): ?JsonResponse
+    {
+        $user = $GLOBALS['BE_USER'] ?? null;
+        if (!$user instanceof BackendUserAuthentication) {
+            return new JsonResponse(['success' => false, 'message' => 'Access denied'], 403);
+        }
+
+        if (!$this->moduleTabAccessService->isTabVisible('aiContext', $user)) {
+            return new JsonResponse(['success' => false, 'message' => 'Access denied'], 403);
+        }
+
+        if (!$this->recordAccessEnforcer->canModifyCatalogId($user, AiUniverseRecordMap::BRAND_PROFILES)) {
+            return new JsonResponse(['success' => false, 'message' => 'Access denied'], 403);
+        }
+
+        return null;
     }
 
     private function requireSiteStorage(ServerRequestInterface $request): ?JsonResponse

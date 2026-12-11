@@ -63,6 +63,7 @@ class McpToolIntrospectorService
         private readonly McpModeResolver $mcpModeResolver,
         private readonly McpToolDescriptionResolver $toolDescriptionResolver,
         private readonly McpToolSeverityResolver $toolSeverityResolver,
+        private readonly WorkspaceListService $workspaceListService,
     ) {}
 
     /**
@@ -82,7 +83,11 @@ class McpToolIntrospectorService
         }
 
         $tools = [];
+        $workspacesLoaded = $this->workspaceListService->isWorkspacesExtensionLoaded();
         foreach ($this->tools as $tool) {
+            if (!$workspacesLoaded && $this->workspaceListService->isWorkspaceMcpToolClass($tool)) {
+                continue;
+            }
             $tools[] = $this->introspectTool($tool);
         }
 
@@ -133,7 +138,9 @@ class McpToolIntrospectorService
             $tool instanceof McpDualModeContentToolInterface => $this->mcpModeResolver->isNative(),
             default => true,
         };
-        $includeWorkspaceId = !$tool instanceof McpFalStorageToolInterface && !$tool instanceof WorkspaceSwitchTool;
+        $includeWorkspaceId = $this->workspaceListService->isWorkspacesExtensionLoaded()
+            && !$tool instanceof McpFalStorageToolInterface
+            && !$tool instanceof WorkspaceSwitchTool;
         foreach ($this->toolSchemaAugmenter->standardParameterDefinitions($includeAiProvider, $includeWorkspaceId) as $standardParam) {
             $params[] = [
                 'name' => $standardParam['name'],
