@@ -68,6 +68,17 @@ readonly class WorkspaceListService
         return AiUniverseUtilityHelper::isExtensionLoaded('workspaces');
     }
 
+    /**
+     * True for MCP handlers under {@see \NITSAN\NsT3AF\Mcp\Tool\Workspace}.
+     * Used to hide workspace_* tools when EXT:workspaces is not installed.
+     */
+    public function isWorkspaceMcpToolClass(object|string $toolOrClass): bool
+    {
+        $class = is_object($toolOrClass) ? $toolOrClass::class : $toolOrClass;
+
+        return str_starts_with($class, 'NITSAN\\NsT3AF\\Mcp\\Tool\\Workspace\\');
+    }
+
     public function resolveTitle(int $workspaceId): string
     {
         if ($workspaceId === 0) {

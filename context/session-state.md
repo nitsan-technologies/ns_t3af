@@ -2,6 +2,14 @@
 
 *Living work log — update at end of each session. Historical detail from the pre-2026-06-08 monolithic AGENTS.md is preserved below.*
 
+## 2026-12-11 — Hide workspace MCP tools when EXT:workspaces is missing
+
+**Done:** On `fix/security-2.0.9-scheduler-cli-authz` (PR #51). When Workspaces is not installed: `McpServerFactory` and `McpToolIntrospectorService` skip `Mcp\Tool\Workspace\*` handlers; `McpToolSchemaAugmenter` omits `workspaceId` from schemas/standard params (including dynamic tools). MCP Server toolbar no longer shows “Live (Workspaces not installed)”; Status header shows a Live badge + tooltip next to Online. ClickUp QC: 14zervz3c0u, 14zervz3c05, 14zervz3c51, 14zervz3c3y.
+
+**Last touched:** 2026-12-11
+
+---
+
 ## 2026-10-30 — PHPStan list and phpdoc mismatches
 
 **Done:** Conversation history, chatbot items, and datasource rows are normalized to a list of maps before list-typed helpers. Confirmation baseline `fields` is built like the chatbot path: iterate unknown `$arguments` through `datasourceColumn()`, append to a list. Do not `foreach` `DATASOURCE_ARGUMENT_COLUMNS` (PHPStan unrolls it into non-list shapes) and do not wrap with `array_values()` (`arrayValues.list`). Misplaced or missing phpdocs (`findExistingUids`, presenter lines, session methods, findTool) are on the methods they describe. Dashboard and queue-source tests pass the declared shapes.

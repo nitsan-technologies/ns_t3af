@@ -13,6 +13,13 @@
                     <f:then><f:translate key="{ll}:module.mcpServer.kpi.online" /></f:then>
                     <f:else><f:translate key="{ll}:module.mcpServer.kpi.offline" /></f:else>
                 </f:if>
+                <f:if condition="{mcpWorkspacesLoaded} != 1">
+                    <span class="badge badge-default ms-2"
+                          title="{f:translate(key: '{ll}:module.mcpServer.workspace.liveBadgeTooltip')}"
+                          data-mcp-workspace-live-badge>
+                        <f:translate key="{ll}:module.mcpServer.workspace.liveBadge" />
+                    </span>
+                </f:if>
             </span>
         </div>
     </div>
