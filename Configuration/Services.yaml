@@ -79,6 +79,8 @@ services:
       - '../Classes/Mcp/*'
       - '../Classes/Provider/Capability.php'
       - '../Classes/Provider/Contract/*'
+      # Built by ElevenLabsAdapter::platform() with a Provider value object.
+      - '../Classes/Provider/ElevenLabs/ElevenLabsPlatform.php'
       - '../Classes/Agent/Contract/*'
       - '../Classes/Provider/Model/ModelInfo.php'
       - '../Classes/Provider/Model/ModelDiscoveryServiceInterface.php'

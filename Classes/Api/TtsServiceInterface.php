@@ -33,7 +33,7 @@ use NITSAN\NsT3AF\Exception\UnknownAdapterException;
  * {@see AdapterRuntimeException} is thrown.
  *
  * Currently supported adapters: {@see \NITSAN\NsT3AF\Provider\OpenAiCompatible\OpenAiCompatibleAdapter}
- * (OpenAI `/audio/speech` endpoint). ElevenLabs is handled directly in consumer extensions.
+ * (OpenAI `/audio/speech` endpoint) and {@see \NITSAN\NsT3AF\Provider\ElevenLabs\ElevenLabsAdapter}.
  *
  * @api
  */
