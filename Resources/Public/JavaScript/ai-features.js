@@ -1,6 +1,11 @@
 import AjaxRequest from '@typo3/core/ajax/ajax-request.js';
 import Notification from '@typo3/backend/notification.js';
-import { bindFilterSearchInput, observeBrowserAutocomplete } from './disable-browser-autocomplete.js';
+import {
+  bindFilterSearchInput,
+  hardenSecretKeyInput,
+  observeBrowserAutocomplete,
+  sweepAutofilledSecretInputs,
+} from './disable-browser-autocomplete.js';
 
 const getPageId = (root) => {
   const id = parseInt(root?.dataset?.aiuPageId || '0', 10);
@@ -69,6 +74,7 @@ const EXT_CONF_SCOPE_BY_ID = {
   't3cs-ai-engine': 'ai engine',
   't3cs-rate-limiting': 'rate limiting',
   't3cs-training': 'training',
+  't3cs-elevenlabs': 'elevenlabs',
   't3cs-feature-configurations': 'feature configurations',
 };
 
@@ -156,6 +162,16 @@ function normalize(text) {
  * @param {HTMLElement} formRoot
  */
 function bindSecretFieldReveal(formRoot) {
+  formRoot.querySelectorAll('[data-aiu-secret-key-input]').forEach((input) => {
+    if (input instanceof HTMLInputElement) {
+      hardenSecretKeyInput(input);
+    }
+  });
+  // Password managers often fill a beat after the drawer HTML is injected.
+  requestAnimationFrame(() => sweepAutofilledSecretInputs(formRoot));
+  window.setTimeout(() => sweepAutofilledSecretInputs(formRoot), 200);
+  window.setTimeout(() => sweepAutofilledSecretInputs(formRoot), 800);
+
   formRoot.querySelectorAll('[data-aiu-toggle-secret-reveal]').forEach((button) => {
     if (!(button instanceof HTMLButtonElement)) {
       return;
@@ -289,6 +305,9 @@ function initAiFeatures(root) {
       return;
     }
     formRoot.querySelectorAll('input, select, textarea, button').forEach((element) => {
+      if (element instanceof HTMLButtonElement && element.hasAttribute('data-aiu-elevenlabs-test-btn')) {
+        return;
+      }
       if (
         element instanceof HTMLInputElement
         || element instanceof HTMLSelectElement
@@ -706,6 +725,7 @@ function initAiFeatures(root) {
       bindMediaPaletteTabs(extConfForm);
       bindSecretFieldReveal(extConfForm);
       bindProviderOverrideWarnings(scope);
+      bindElevenLabsApiKeyTest(extConfForm);
       restoreMediaPaletteTab(extConfForm, preservePaletteTab);
       applyReadOnlyToForm(extConfForm);
     } catch (_error) {
@@ -717,6 +737,104 @@ function initAiFeatures(root) {
         extConfLoading.setAttribute('hidden', 'hidden');
       }
     }
+  };
+
+  const resolveElevenLabsTestUrl = () => {
+    const fromRoot = root.getAttribute('data-aiu-elevenlabs-test-uri') || '';
+    if (fromRoot !== '') {
+      return fromRoot;
+    }
+    return getAjaxUrl('nst3cs_elevenlabs_test_api_key', root);
+  };
+
+  const parseElevenLabsTestPayload = async (error) => {
+    if (error && typeof error === 'object' && typeof error.resolve === 'function') {
+      try {
+        const payload = await error.resolve();
+        if (payload && typeof payload === 'object') {
+          return payload;
+        }
+      } catch (_ignore) {
+        // Not JSON — fall through.
+      }
+    }
+    return null;
+  };
+
+  const runElevenLabsApiKeyTest = async () => {
+    if (!(extConfForm instanceof HTMLFormElement)) {
+      return false;
+    }
+    const testUrl = resolveElevenLabsTestUrl();
+    const testBtn = extConfForm.querySelector('[data-aiu-elevenlabs-test-btn]');
+    if (testUrl === '') {
+      Notification.error('Error', 'ElevenLabs test endpoint is not available.');
+      return false;
+    }
+
+    const formData = new FormData();
+    const keyInput = extConfForm.querySelector('[name="elevenlabsApiKey"]');
+    const typedKey = keyInput instanceof HTMLInputElement ? keyInput.value.trim() : '';
+    if (typedKey !== '') {
+      formData.set('elevenlabsApiKey', typedKey);
+    }
+    const pageId = getPageId(root);
+    if (pageId > 0) {
+      formData.set('id', String(pageId));
+    }
+
+    if (testBtn instanceof HTMLButtonElement) {
+      testBtn.disabled = true;
+    }
+
+    try {
+      const response = await new AjaxRequest(testUrl).post(formData);
+      const payload = await response.resolve();
+      if (payload.success) {
+        Notification.success(
+          payload.title || 'ElevenLabs API key works',
+          payload.message || 'Connection confirmed.',
+        );
+        return true;
+      }
+      Notification.error(
+        payload.title || 'ElevenLabs API key failed',
+        payload.message || 'Something went wrong. Please try again later.',
+      );
+      return false;
+    } catch (error) {
+      const payload = await parseElevenLabsTestPayload(error);
+      if (payload) {
+        Notification.error(
+          payload.title || 'ElevenLabs API key failed',
+          payload.message || 'Something went wrong. Please try again later.',
+        );
+      } else {
+        Notification.error(
+          'ElevenLabs API key failed',
+          'Something went wrong. Please try again later.',
+        );
+      }
+      return false;
+    } finally {
+      if (testBtn instanceof HTMLButtonElement) {
+        testBtn.disabled = false;
+      }
+    }
+  };
+
+  const bindElevenLabsApiKeyTest = (formRoot) => {
+    if (!(formRoot instanceof HTMLElement)) {
+      return;
+    }
+    const testBtn = formRoot.querySelector('[data-aiu-elevenlabs-test-btn]');
+    if (!(testBtn instanceof HTMLButtonElement) || testBtn.dataset.aiuBound === '1') {
+      return;
+    }
+    testBtn.dataset.aiuBound = '1';
+    testBtn.addEventListener('click', () => {
+      runElevenLabsApiKeyTest();
+    });
   };
 
   const saveExtConfSettings = async () => {
@@ -922,11 +1040,16 @@ function initAiFeatures(root) {
   if (drawerSave instanceof HTMLElement) {
     drawerSave.addEventListener('click', async () => {
       if (state.activeScope !== '') {
+        const shouldTestElevenLabs = state.activeExtension === 'ns_t3cs'
+          && String(state.activeScope).toLowerCase() === 'elevenlabs';
         const saved = await saveExtConfSettings();
         if (saved) {
           const scope = state.activeScope;
           const extensionKey = state.activeExtension;
           await loadExtConfSettings(scope, extensionKey, { preservePaletteTab: true });
+          if (shouldTestElevenLabs) {
+            await runElevenLabsApiKeyTest();
+          }
         }
         return;
       }

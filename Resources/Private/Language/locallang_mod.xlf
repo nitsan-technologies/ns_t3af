@@ -2571,6 +2571,9 @@
       <trans-unit id="module.aiLogs.logChannel.t3ac_chat" resname="module.aiLogs.logChannel.t3ac_chat">
         <source>AI Chatbot Chat</source>
       </trans-unit>
+      <trans-unit id="module.aiLogs.logChannel.t3ac_voice" resname="module.aiLogs.logChannel.t3ac_voice">
+        <source>AI Chatbot Voice Pilot</source>
+      </trans-unit>
       <trans-unit id="module.aiLogs.logChannel.t3cs_training" resname="module.aiLogs.logChannel.t3cs_training">
         <source>AI Chatbot/Search Training</source>
       </trans-unit>
@@ -2582,6 +2585,9 @@
       </trans-unit>
       <trans-unit id="module.aiLogs.logChannel.t3cs_index" resname="module.aiLogs.logChannel.t3cs_index">
         <source>AI Chatbot/Search Index</source>
+      </trans-unit>
+      <trans-unit id="module.aiLogs.logChannel.t3cs_elevenlabs" resname="module.aiLogs.logChannel.t3cs_elevenlabs">
+        <source>AI Chatbot/Search ElevenLabs</source>
       </trans-unit>
       <trans-unit id="module.aiLogs.logChannel.t3ai_content" resname="module.aiLogs.logChannel.t3ai_content">
         <source>AI Assistant Content</source>

@@ -87,10 +87,36 @@ final class FeatureSettingsController
             );
         }
 
+        if ($extensionKey === 'ns_t3cs' && strcasecmp($scope, 'elevenlabs') === 0) {
+            $html .= $this->renderElevenLabsTestControlsHtml();
+        }
+
         return new JsonResponse([
             'success' => true,
             'html' => $brandContextHtml . $html,
         ]);
+    }
+
+    private function renderElevenLabsTestControlsHtml(): string
+    {
+        $lang = $this->getLanguageService();
+        $label = $lang->sL('LLL:EXT:ns_t3cs/Resources/Private/Language/locallang_be.xlf:elevenlabs.test.button');
+        if ($label === '' || str_starts_with($label, 'LLL:')) {
+            $label = 'Test API Key';
+        }
+        $hint = $lang->sL('LLL:EXT:ns_t3cs/Resources/Private/Language/locallang_be.xlf:elevenlabs.test.hint');
+        if ($hint === '' || str_starts_with($hint, 'LLL:')) {
+            $hint = 'Checks the key in the field above, or the saved key if the field is blank.';
+        }
+
+        return '<div class="mt-3 pt-3 border-top aiu-elevenlabs-test" data-aiu-elevenlabs-test>'
+            . '<button type="button" class="btn btn-default" data-aiu-elevenlabs-test-btn>'
+            . htmlspecialchars($label, ENT_QUOTES | ENT_HTML5)
+            . '</button>'
+            . '<p class="form-text text-body-secondary mb-0 mt-2">'
+            . htmlspecialchars($hint, ENT_QUOTES | ENT_HTML5)
+            . '</p>'
+            . '</div>';
     }
 
     public function saveAction(ServerRequestInterface $request): ResponseInterface
