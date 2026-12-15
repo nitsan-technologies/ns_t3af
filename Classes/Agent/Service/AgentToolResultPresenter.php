@@ -157,10 +157,15 @@ final readonly class AgentToolResultPresenter
             || $toolName === 't3ac_chatbot_settings_get'
             || $toolName === 'scheduler_get'
             || $toolName === 'scheduler_list'
+            || $toolName === 't3cs_list_datasources'
+            || $toolName === 't3cs_training_summary'
+            || $toolName === 't3as_list_predefined_questions'
         ) {
             // The sync sentence is the tool's scope and source. A model summary can name a different source.
             // Search / chatbot reads answer from the saved fields, not a second model call.
             // Scheduler timestamps must stay as real UTC dates — an LLM invents wrong days from Unix times.
+            // Data source lists carry Unix times and cron expressions, and a model summary shows the raw
+            // timestamp, misreads the interval and mixes up active counts, queue items and chunks.
             $allowLlmSummary = false;
         }
         if (
@@ -801,6 +806,27 @@ final readonly class AgentToolResultPresenter
             }
         }
 
+        if ($toolName === 't3cs_list_datasources') {
+            $sources = $this->datasourceListContent($details);
+            if ($sources !== null) {
+                return $sources;
+            }
+        }
+
+        if ($toolName === 't3cs_training_summary') {
+            $training = $this->trainingSummaryContent($details);
+            if ($training !== null) {
+                return $training;
+            }
+        }
+
+        if ($toolName === 't3as_list_predefined_questions') {
+            $questions = $this->predefinedQuestionsContent($details);
+            if ($questions !== null) {
+                return $questions;
+            }
+        }
+
         if ($toolName === 't3ac_chatbot_list') {
             $list = $this->chatbotListContent($details);
             if ($list !== null) {
@@ -1198,6 +1224,159 @@ final readonly class AgentToolResultPresenter
         }
 
         return $total;
+    }
+
+    /**
+     * Data sources of a site, one line each. Dates are UTC, cron intervals are words, and queue items
+     * (pages or records waiting for training) are kept apart from embedded chunks.
+     */
+    private function datasourceListContent(mixed $details): ?string
+    {
+        if (!is_array($details) || isset($details['error']) || !is_array($details['datasources'] ?? null)) {
+            return null;
+        }
+        $rows = array_values(array_filter($details['datasources'], 'is_array'));
+        $rootPageId = (int) ($details['rootPageId'] ?? 0);
+        $site = $rootPageId > 0 ? ' for site root ' . $rootPageId : '';
+        $inactiveNotShown = (int) ($details['inactiveNotShown'] ?? 0);
+        $note = $inactiveNotShown > 0
+            ? ' ' . $inactiveNotShown . ' switched-off data source(s) are not in this list.'
+            : '';
+        if ($rows === []) {
+            return 'There are no data sources' . $site . '.' . $note;
+        }
+
+        $active = 0;
+        $lines = [];
+        foreach ($rows as $row) {
+            $isActive = $this->settingOn($row['isActive'] ?? false);
+            if ($isActive) {
+                ++$active;
+            }
+            $uid = (int) ($row['uid'] ?? 0);
+            $name = trim((string) ($row['name'] ?? ''));
+            if ($name === '') {
+                $name = 'Data source';
+            }
+            $parts = [
+                $isActive ? 'active' : 'inactive',
+            ];
+            $status = trim((string) ($row['status'] ?? ''));
+            if ($status !== '') {
+                $parts[] = 'status ' . $status;
+            }
+            $parts[] = (int) ($row['embeddedChunks'] ?? 0) . ' embedded chunks';
+            $queue = is_array($row['queue'] ?? null) ? $row['queue'] : [];
+            $parts[] = sprintf(
+                'queue items: %d completed, %d pending, %d processing, %d failed',
+                (int) ($queue['completed'] ?? 0),
+                (int) ($queue['pending'] ?? 0),
+                (int) ($queue['processing'] ?? 0),
+                (int) ($queue['failed'] ?? 0),
+            );
+            $interval = self::describeCronInterval(trim((string) ($row['interval'] ?? '')));
+            if ($interval !== '') {
+                $parts[] = $interval;
+            }
+            $updated = $this->formatUnixUtc((int) ($row['tstamp'] ?? 0));
+            if ($updated !== null) {
+                $parts[] = 'last update ' . $updated;
+            }
+            $lines[] = sprintf('- %s (uid %d): %s.', $name, $uid, implode(', ', $parts));
+        }
+
+        $count = count($rows);
+        $lead = sprintf(
+            '%d data source(s)%s: %d active, %d inactive.',
+            $count,
+            $site,
+            $active,
+            $count - $active,
+        );
+
+        return $lead . "\n" . implode("\n", $lines) . ($note !== '' ? "\n" . trim($note) : '');
+    }
+
+    /**
+     * The training summary tool already writes an exact sentence (queue items and chunks kept apart).
+     */
+    private function trainingSummaryContent(mixed $details): ?string
+    {
+        if (!is_array($details) || isset($details['error'])) {
+            return null;
+        }
+        $message = $details['message'] ?? null;
+        if (!is_string($message) || trim($message) === '') {
+            return null;
+        }
+
+        return trim($message);
+    }
+
+    private function predefinedQuestionsContent(mixed $details): ?string
+    {
+        if (!is_array($details) || isset($details['error']) || !is_array($details['questions'] ?? null)) {
+            return null;
+        }
+        $titles = [];
+        foreach ($details['questions'] as $question) {
+            if (!is_array($question)) {
+                continue;
+            }
+            $title = trim((string) ($question['title'] ?? ''));
+            if ($title === '') {
+                continue;
+            }
+            $uid = (int) ($question['uid'] ?? 0);
+            $titles[] = $uid > 0 ? sprintf('"%s" (uid %d)', $title, $uid) : sprintf('"%s"', $title);
+        }
+        if ($titles === []) {
+            return 'There are no predefined questions yet.';
+        }
+
+        return sprintf(
+            '%d predefined question(s): %s.',
+            count($titles),
+            implode(', ', $titles),
+        );
+    }
+
+    /**
+     * Common cron expressions as words. Anything else is shown as the cron expression itself.
+     */
+    private static function describeCronInterval(string $cron): string
+    {
+        if ($cron === '') {
+            return '';
+        }
+        $fields = preg_split('/\s+/', $cron) ?: [];
+        if (count($fields) !== 5) {
+            return 'sync schedule ' . $cron;
+        }
+        [$minute, $hour, $dayOfMonth, $month, $dayOfWeek] = $fields;
+        $everyDay = $dayOfMonth === '*' && $month === '*' && $dayOfWeek === '*';
+        if ($everyDay && $hour === '*' && $minute === '*') {
+            return 'syncs every minute';
+        }
+        if ($everyDay && $hour === '*' && preg_match('/^\*(?:\/(\d+))?$/', $minute, $m) === 1 && isset($m[1])) {
+            return (int) $m[1] === 1 ? 'syncs every minute' : 'syncs every ' . (int) $m[1] . ' minutes';
+        }
+        if ($everyDay && $hour === '*' && ctype_digit($minute)) {
+            return 'syncs hourly';
+        }
+        if ($everyDay && preg_match('/^\*\/(\d+)$/', $hour, $m) === 1 && ctype_digit($minute)) {
+            return (int) $m[1] === 1 ? 'syncs hourly' : 'syncs every ' . (int) $m[1] . ' hours';
+        }
+        if ($everyDay && ctype_digit($hour) && ctype_digit($minute)) {
+            return sprintf('syncs daily at %02d:%02d', (int) $hour, (int) $minute);
+        }
+        if ($dayOfMonth === '*' && $month === '*' && ctype_digit($dayOfWeek) && ctype_digit($hour) && ctype_digit($minute)) {
+            $days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+            return sprintf('syncs weekly on %s at %02d:%02d', $days[(int) $dayOfWeek] ?? $dayOfWeek, (int) $hour, (int) $minute);
+        }
+
+        return 'sync schedule ' . $cron;
     }
 
     private function syncResultContent(mixed $details): ?string

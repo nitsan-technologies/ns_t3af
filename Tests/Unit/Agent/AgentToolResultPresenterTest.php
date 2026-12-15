@@ -620,4 +620,86 @@ final class AgentToolResultPresenterTest extends TestCase
         self::assertSame($presented['content'], $presented['summary']);
     }
 
+
+    #[Test]
+    public function datasourceListIsPresentedWithoutLlmAndWithFormattedFacts(): void
+    {
+        $ai = $this->createMock(AiServiceInterface::class);
+        $ai->expects(self::never())->method('complete');
+
+        $presented = $this->createPresenter($ai)->present('t3cs_list_datasources', [
+            'rootPageId' => 48,
+            'count' => 3,
+            'datasources' => [
+                [
+                    'uid' => 9, 'name' => 'Sugar', 'status' => 'completed', 'isActive' => false,
+                    'interval' => '*/5 * * * *', 'embeddedChunks' => 3729,
+                    'queue' => ['pending' => 0, 'processing' => 0, 'completed' => 566, 'failed' => 0],
+                    'crdate' => 1792066272, 'tstamp' => 1797333430,
+                ],
+                [
+                    'uid' => 16, 'name' => 'boat-articles', 'status' => 'completed', 'isActive' => true,
+                    'interval' => '0 */1 * * *', 'embeddedChunks' => 606,
+                    'queue' => ['pending' => 1, 'processing' => 0, 'completed' => 120, 'failed' => 0],
+                    'crdate' => 1797323661, 'tstamp' => 1797324850,
+                ],
+                [
+                    'uid' => 15, 'name' => 'boat-blogs', 'status' => 'completed', 'isActive' => true,
+                    'interval' => '0 0 * * 0', 'embeddedChunks' => 1318,
+                    'queue' => ['pending' => 0, 'processing' => 0, 'completed' => 6, 'failed' => 0],
+                    'crdate' => 1797323661, 'tstamp' => 1797323910,
+                ],
+            ],
+            'inactiveNotShown' => 4,
+        ], true);
+
+        $content = $presented['content'];
+        self::assertNull($presented['llmSummary']);
+        self::assertStringContainsString('3 data source(s) for site root 48: 2 active, 1 inactive.', $content);
+        self::assertStringContainsString('- Sugar (uid 9): inactive, status completed, 3729 embedded chunks, queue items: 566 completed, 0 pending, 0 processing, 0 failed, syncs every 5 minutes, last update 2026-12-15 11:17:10 UTC.', $content);
+        self::assertStringContainsString('606 embedded chunks, queue items: 120 completed, 1 pending, 0 processing, 0 failed, syncs hourly', $content);
+        self::assertStringContainsString('syncs weekly on Sunday at 00:00', $content);
+        self::assertStringContainsString('4 switched-off data source(s) are not in this list.', $content);
+        self::assertDoesNotMatchRegularExpression('/\b1\d{9}\b/', $content);
+    }
+
+    #[Test]
+    public function trainingSummaryUsesTheToolsOwnMessageWithoutLlm(): void
+    {
+        $ai = $this->createMock(AiServiceInterface::class);
+        $ai->expects(self::never())->method('complete');
+        $message = 'Queue is clear. 6775 chunks are trained across 5 active sources. 0 queue items are waiting.';
+
+        $presented = $this->createPresenter($ai)->present('t3cs_training_summary', [
+            'rootPageId' => 48,
+            'totals' => ['queueCompleted' => 964, 'embeddedChunks' => 6775],
+            'message' => $message,
+        ], true);
+
+        self::assertSame($message, $presented['content']);
+        self::assertNull($presented['llmSummary']);
+    }
+
+    #[Test]
+    public function predefinedQuestionsAreListedInASentenceWithoutLlm(): void
+    {
+        $ai = $this->createMock(AiServiceInterface::class);
+        $ai->expects(self::never())->method('complete');
+
+        $presented = $this->createPresenter($ai)->present('t3as_list_predefined_questions', [
+            'count' => 2,
+            'questions' => [
+                ['uid' => 1, 'title' => 'TEST'],
+                ['uid' => 2, 'title' => 'Is T3AF open source?'],
+            ],
+        ], true);
+        self::assertSame('2 predefined question(s): "TEST" (uid 1), "Is T3AF open source?" (uid 2).', $presented['content']);
+
+        $empty = $this->createPresenter($ai)->present('t3as_list_predefined_questions', [
+            'count' => 0,
+            'questions' => [],
+        ], true);
+        self::assertSame('There are no predefined questions yet.', $empty['content']);
+    }
+
 }
