@@ -852,13 +852,16 @@ export const chromeMethods = {
       if (details.folder) {
         where.push(`<strong>${escapeHtml(lang('agent.context.folder', 'Folder'))}:</strong> ${escapeHtml(String(details.folder.identifier ?? ''))}`);
       }
+      const hasWorkspace = details.workspace != null;
+      if (hasWorkspace) {
+        where.push(`<strong>${escapeHtml(lang('agent.context.workspace', 'Workspace'))}:</strong> ${escapeHtml(String(details.workspace?.title ?? ''))}`);
+      }
       const live = details.workspace?.live !== false;
-      where.push(`<strong>${escapeHtml(lang('agent.context.workspace', 'Workspace'))}:</strong> ${escapeHtml(String(details.workspace?.title ?? ''))}`);
 
       const provider = this.session?.providerLabel
         || (this.providers.find((option) => option.value === (this.session?.provider || this.selectedProvider))?.label ?? '');
 
-      this.infoBody.innerHTML = [
+      const infoSections = [
         section('can', lang('agent.info.canTitle', 'What it can do'),
           paragraph(lang('agent.info.canBody', 'Ask in your own words, in any language. The agent looks things up, prepares changes and runs the AI features of the installed extensions (SEO, translation, pages and content, alt texts, chatbot knowledge …).'))
           + (examples.length ? paragraph(lang('agent.info.canExamples', 'On this screen, for example:')) + list(examples) : '')),
@@ -871,12 +874,17 @@ export const chromeMethods = {
             lang('agent.info.howStep3', 'You confirm, edit or decline. Deleting needs a second click.'),
             lang('agent.info.howStep4', 'Only then is anything written.'),
           ].map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ol>`),
-        section('mode', lang('agent.info.modeTitle', 'Live or draft'),
+      ];
+      // Live/draft copy only applies when EXT:workspaces is installed (server omits details.workspace otherwise).
+      if (hasWorkspace) {
+        infoSections.push(section('mode', lang('agent.info.modeTitle', 'Live or draft'),
           paragraph(live
             ? lang('agent.info.modeLive', 'You are in the live workspace: confirmed changes are visible on the website right away.')
             : (details.workspace?.fromLive === true
               ? lang('agent.info.modeFromLive', 'You are working in Live, but confirmed changes go to the workspace "%1$s" (MCP Server > Workspace selection). Publish that workspace to see them in Live Layout.', [String(details.workspace?.title ?? '')])
-              : lang('agent.info.modeDraft', 'You are in the workspace "%1$s": confirmed changes stay a draft until they are published.', [String(details.workspace?.title ?? '')])))),
+              : lang('agent.info.modeDraft', 'You are in the workspace "%1$s": confirmed changes stay a draft until they are published.', [String(details.workspace?.title ?? '')])))));
+      }
+      infoSections.push(
         section('conversations', lang('agent.info.conversationsTitle', 'Conversations'),
           paragraph(lang(`agent.info.conversations.${this.sessionListSettings.scope ?? 'page'}`, 'Each page has its own conversations.'))
           + paragraph(lang('agent.info.conversationsList', 'Find earlier conversations in the list; they are deleted after %1$s days without activity.', [String(this.sessionListSettings.retentionDays ?? 90)]))),
@@ -890,7 +898,8 @@ export const chromeMethods = {
           paragraph(lang('agent.info.attachmentsBody', 'Use + to add files, @ to point at a record and / to pick a tool directly.'))),
         section('tips', lang('agent.info.tipsTitle', 'Limits and tips'),
           paragraph(lang('agent.info.tipsBody', 'Be specific ("meta description for this page in German"). Long jobs for many pages go to the scheduler. Answers can be wrong: check previews before you confirm.'))),
-      ].join('');
+      );
+      this.infoBody.innerHTML = infoSections.join('');
     },
 
   /**

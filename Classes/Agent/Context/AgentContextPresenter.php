@@ -71,13 +71,16 @@ final readonly class AgentContextPresenter
             'language' => null,
             'siteLanguages' => $this->siteLanguages($resolved->pageId, $user),
             'record' => $resolved->focusedRecord !== null ? $this->recordDetails($resolved->focusedRecord, $user) : null,
-            'workspace' => [
-                'id' => $resolved->workspaceId,
-                'title' => $this->workspaceListService->resolveTitle($resolved->workspaceId),
-                'live' => $resolved->workspaceId === 0,
-                // The editor works in Live; the agent writes into this workspace chosen under MCP Server > Workspace selection.
-                'fromLive' => $resolved->workspaceId > 0 && $user !== null && (int) $user->workspace === 0,
-            ],
+            // Without EXT:workspaces there is nothing to choose — omit workspace from chips, info panel and prompt.
+            'workspace' => $this->workspaceListService->isWorkspacesExtensionLoaded()
+                ? [
+                    'id' => $resolved->workspaceId,
+                    'title' => $this->workspaceListService->resolveTitle($resolved->workspaceId),
+                    'live' => $resolved->workspaceId === 0,
+                    // The editor works in Live; the agent writes into this workspace chosen under MCP Server > Workspace selection.
+                    'fromLive' => $resolved->workspaceId > 0 && $user !== null && (int) $user->workspace === 0,
+                ]
+                : null,
             'folder' => $storageUid > 0 && $folderIdentifier !== '' ? ['storageUid' => $storageUid, 'identifier' => $folderIdentifier] : null,
             'brand' => $resolved->brandContextProfileUid !== null
                 ? ($resolved->brandName !== '' ? $resolved->brandName : 'Profile #' . $resolved->brandContextProfileUid)
@@ -252,7 +255,9 @@ final readonly class AgentContextPresenter
         if (is_string($details['brand'] ?? null)) {
             $add('brand', $this->chipValue('agent.context.brandValue', 'Brand: %1$s', [$details['brand']]));
         }
-        $add('workspace', $this->chipValue('agent.context.workspaceValue', 'Workspace: %1$s', [(string) ($details['workspace']['title'] ?? '')]));
+        if (is_array($details['workspace'] ?? null)) {
+            $add('workspace', $this->chipValue('agent.context.workspaceValue', 'Workspace: %1$s', [(string) ($details['workspace']['title'] ?? '')]));
+        }
 
         return $chips;
     }

@@ -2,9 +2,17 @@
 
 *Living work log — update at end of each session. Historical detail from the pre-2026-06-08 monolithic AGENTS.md is preserved below.*
 
+## 2026-12-15 — Hide leftover Workspace UI when EXT:workspaces is missing
+
+**Done:** On `fix/security-2.0.9-scheduler-cli-authz`. Without Workspaces: AI Agent context chips / prompt omit workspace; info panel drops Workspace row and Live-or-draft section; MCP Server status bar has no Live badge; OAuth tokens table hides Workspace column. ClickUp: 14zervz3mnn, 14zervz3n21.
+
+**Last touched:** 2026-12-15
+
+---
+
 ## 2026-12-11 — Hide workspace MCP tools when EXT:workspaces is missing
 
-**Done:** On `fix/security-2.0.9-scheduler-cli-authz` (PR #51). When Workspaces is not installed: `McpServerFactory` and `McpToolIntrospectorService` skip `Mcp\Tool\Workspace\*` handlers; `McpToolSchemaAugmenter` omits `workspaceId` from schemas/standard params (including dynamic tools). MCP Server toolbar no longer shows “Live (Workspaces not installed)”; Status header shows a Live badge + tooltip next to Online. ClickUp QC: 14zervz3c0u, 14zervz3c05, 14zervz3c51, 14zervz3c3y.
+**Done:** On `fix/security-2.0.9-scheduler-cli-authz` (PR #51). When Workspaces is not installed: `McpServerFactory` and `McpToolIntrospectorService` skip `Mcp\Tool\Workspace\*` handlers; `McpToolSchemaAugmenter` omits `workspaceId` from schemas/standard params (including dynamic tools). MCP Server toolbar no longer shows “Live (Workspaces not installed)”. ClickUp QC: 14zervz3c0u, 14zervz3c05, 14zervz3c51, 14zervz3c3y.
 
 **Last touched:** 2026-12-11
 
