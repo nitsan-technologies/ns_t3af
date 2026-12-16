@@ -302,11 +302,19 @@ export const sessionMethods = {
           const effectivePage = openPage > 0
             ? openPage
             : (mergedPageIds[0] > 0 ? mergedPageIds[0] : 0);
+          const seoToolCommand = typeof openPayload.context.seoToolCommand === 'string'
+            ? openPayload.context.seoToolCommand.trim()
+            : '';
+          const openFieldKeys = Array.isArray(openPayload.context.fieldKeys)
+            ? openPayload.context.fieldKeys
+            : [];
           this.context = {
             ...this.context,
             ...(effectivePage > 0 ? { pageId: effectivePage } : {}),
             ...(mergedPageIds.length > 0 ? { pageIds: mergedPageIds } : {}),
             ...(Number.isFinite(openLanguage) ? { languageId: openLanguage } : {}),
+            ...(seoToolCommand !== '' && this.input && this.input.value.trim() !== '' ? { seoToolCommand } : {}),
+            ...(openFieldKeys.length > 0 ? { fieldKeys: openFieldKeys } : {}),
           };
         }
         // F1: caller-supplied chips are additional, informational-only — appended after

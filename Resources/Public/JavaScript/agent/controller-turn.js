@@ -73,7 +73,14 @@ export const turnMethods = {
 
       const continuation = options.continuation ?? null;
       const typed = this.input.value.trim();
-      const message = continuation !== null ? 'continue' : this.expandSlashLabel(typed);
+      let message = continuation !== null ? 'continue' : this.expandSlashLabel(typed);
+      const hiddenCommand = continuation === null ? String(this.context?.seoToolCommand ?? '').trim() : '';
+      if (hiddenCommand !== '' && !message.includes(hiddenCommand)) {
+        message = `${hiddenCommand}\n${message}`.trim();
+      }
+      if (this.context && Object.prototype.hasOwnProperty.call(this.context, 'seoToolCommand')) {
+        delete this.context.seoToolCommand;
+      }
       if (message === '') {
         return;
       }
