@@ -619,6 +619,22 @@
                 <source>Configure</source>
                 <target>Konfigurieren</target>
             </trans-unit>
+            <trans-unit id="module.aiFeatures.promoTitle">
+                <source>Unlock T3AI Premium</source>
+                <target>T3AI Premium freischalten</target>
+            </trans-unit>
+            <trans-unit id="module.aiFeatures.promoSubtitle">
+                <source>Mass SEO, schema and scores</source>
+                <target>Massen-SEO, Schema und Scores</target>
+            </trans-unit>
+            <trans-unit id="module.aiFeatures.promoText">
+                <source>You're using the free version of T3AI. Unlock premium features and get more out of T3AI.</source>
+                <target>Sie verwenden die kostenlose Version von T3AI. Schalten Sie Premium-Funktionen frei und holen Sie mehr aus T3AI heraus.</target>
+            </trans-unit>
+            <trans-unit id="module.aiFeatures.promoLink">
+                <source>Upgrade to Premium</source>
+                <target>Auf Premium upgraden</target>
+            </trans-unit>
             <trans-unit id="module.aiFeatures.drawerDefaultTitle">
                 <source>Feature Configuration</source>
                 <target>Funktionskonfiguration</target>
