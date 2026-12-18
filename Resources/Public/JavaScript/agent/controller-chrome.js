@@ -533,8 +533,11 @@ export const chromeMethods = {
       // A fresh Fix must not resume the previous conversation (stale page / checkIds).
       if (this.isOpen) {
         if (wantsFresh) {
-          // Await so the pending openWithContext payload (chips / prompt) is applied
-          // before the editor can send into a still-loading previous conversation.
+          // Keep the caller command on the composer immediately. A fresh reload used to
+          // drop it, so a quick send reached the model as plain text and only one field was drafted.
+          if (this.pendingOpenPayload && typeof this.pendingOpenPayload.context === 'object' && this.pendingOpenPayload.context !== null) {
+            this.context = { ...(this.context ?? {}), ...this.pendingOpenPayload.context };
+          }
           void this.reloadSessionForCurrentScope({ fresh: true }).then(() => {
             this.input?.focus?.();
           });

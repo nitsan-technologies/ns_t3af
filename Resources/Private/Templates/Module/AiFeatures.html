@@ -57,6 +57,28 @@
             <f:for each="{aiFeaturesCards}" as="feature">
                 <f:render partial="AiFeatures/Card" arguments="{feature: feature}" />
             </f:for>
+            <f:if condition="{showT3aiPromoCard} == 1">
+                <div class="card card-size-small aiu-ai-features__promo">
+                    <div class="card-header">
+                        <div class="card-icon">
+                            <core:icon identifier="actions-rocket" size="medium" alternativeMarkupIdentifier="inline" />
+                        </div>
+                        <div class="card-header-body">
+                            <div class="card-header-body__top d-flex align-items-center justify-content-between gap-2">
+                                <h2 class="card-title text-truncate mb-0"><f:translate key="{ll}:module.aiFeatures.promoTitle" /></h2>
+                                <span class="badge badge-default flex-shrink-0">T3AI</span>
+                            </div>
+                            <span class="card-subtitle"><f:translate key="{ll}:module.aiFeatures.promoSubtitle" /></span>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <p class="card-text mb-0"><f:translate key="{ll}:module.aiFeatures.promoText" /></p>
+                    </div>
+                    <div class="card-footer">
+                        <a href="{t3aiPromoUrl}"><f:translate key="{ll}:module.aiFeatures.promoLink" /></a>
+                    </div>
+                </div>
+            </f:if>
         </div>
 
         <div class="aiu-empty aiu-ai-features__empty is-hidden" data-aiu-features-empty>

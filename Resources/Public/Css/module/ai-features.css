@@ -111,6 +111,14 @@
     margin-top: .5rem;
 }
 
+.aiu-ai-features__promo {
+    border-style: dashed;
+}
+
+.aiu-ai-features__promo .card-footer a {
+    text-decoration: underline;
+}
+
 @media (max-width: 860px) {
     .aiu-ai-features__meta-hint {
         flex-basis: 100%;

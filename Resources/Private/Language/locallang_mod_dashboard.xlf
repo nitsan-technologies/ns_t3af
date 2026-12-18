@@ -465,6 +465,18 @@
       <trans-unit id="module.aiFeatures.configure" resname="module.aiFeatures.configure">
         <source>Configure</source>
       </trans-unit>
+      <trans-unit id="module.aiFeatures.promoTitle" resname="module.aiFeatures.promoTitle">
+        <source>Unlock T3AI Premium</source>
+      </trans-unit>
+      <trans-unit id="module.aiFeatures.promoSubtitle" resname="module.aiFeatures.promoSubtitle">
+        <source>Mass SEO, schema and scores</source>
+      </trans-unit>
+      <trans-unit id="module.aiFeatures.promoText" resname="module.aiFeatures.promoText">
+        <source>You're using the free version of T3AI. Unlock premium features and get more out of T3AI.</source>
+      </trans-unit>
+      <trans-unit id="module.aiFeatures.promoLink" resname="module.aiFeatures.promoLink">
+        <source>Upgrade to Premium</source>
+      </trans-unit>
       <trans-unit id="module.aiFeatures.drawerDefaultTitle" resname="module.aiFeatures.drawerDefaultTitle">
         <source>Feature Configuration</source>
       </trans-unit>

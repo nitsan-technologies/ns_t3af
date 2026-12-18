@@ -57,6 +57,19 @@ final readonly class PremiumCatalogProvider
                 ],
                 infoUrlEn: 'https://t3planet.de/en/t3ai-typo3-extension',
                 infoUrlDe: 'https://t3planet.de/t3ai-typo3-erweiterung',
+                // Free T3AI (EXTCONF edition=free) already covers these via SEO panel / RTE / Agent SEO tool.
+                freeCoveredSearchTerms: [
+                    'seo', 'meta description', 'meta title', 'keywords', 'rewrite',
+                    'pixabay',
+                ],
+                // Still Premium when Free is installed — Ask AI Agent should upsell these.
+                proOnlySearchTerms: [
+                    'translate', 'translation', 'übersetzen', 'uebersetzen', 'sprache',
+                    'schema markup', 'blog', 'news article', 'generate image', 'glossary',
+                    'crawler', 'mass seo', 'mass translation', 'page structure',
+                    'unsplash', 'stability', 'advanced page',
+                    'create a page', 'short page', 'simple page',
+                ],
             ),
             new PremiumCatalogEntry(
                 extensionKey: 'ns_t3aa',
@@ -104,6 +117,9 @@ final readonly class PremiumCatalogProvider
     /**
      * The best-matching catalog entry for a free-text query, or null when nothing fits or the
      * matching extension is already loaded (the real tool/entitlement path owns that case).
+     *
+     * Free edition of ns_t3ai is special: Free-covered asks (SEO / rewrite) stay with tools;
+     * Pro-only asks return a Free→Premium upgrade entry even though the extension is loaded.
      */
     public function findMatch(string $query): ?PremiumCatalogEntry
     {
@@ -119,16 +135,28 @@ final readonly class PremiumCatalogProvider
         $best = null;
         $bestScore = 0;
         $bestInstalledScore = 0;
+        $bestFreeUpgrade = null;
+        $bestFreeUpgradeScore = 0;
         foreach ($this->all() as $entry) {
-            $score = 0;
-            foreach ($entry->searchTerms as $term) {
-                if (self::containsTerm($needle, $term)) {
-                    ++$score;
-                }
-            }
+            $score = $this->scoreTerms($needle, $entry->searchTerms);
             // Installed extensions are scored too, but never returned: they are not something to
             // sell. Their score decides whether this is an upsell at all — see below.
             if ($this->extensionAvailability->isLoaded($entry->extensionKey)) {
+                if ($this->isFreeEdition($entry->extensionKey)) {
+                    $freeScore = $this->scoreTerms($needle, $entry->freeCoveredSearchTerms);
+                    $proOnlyScore = $this->scoreTerms($needle, $entry->proOnlySearchTerms);
+                    // "Generate an image …" often lacks the exact phrase "generate image".
+                    if ($entry->extensionKey === 'ns_t3ai' && AgentRequestedFiles::asksForGeneratedImage($query)) {
+                        $proOnlyScore = max($proOnlyScore, $freeScore + 1);
+                    }
+                    // Free SEO / rewrite asks belong to Free tools — not an upsell.
+                    $bestInstalledScore = max($bestInstalledScore, $freeScore);
+                    if ($proOnlyScore > $freeScore && $proOnlyScore > $bestFreeUpgradeScore) {
+                        $bestFreeUpgradeScore = $proOnlyScore;
+                        $bestFreeUpgrade = $entry->asFreeUpgrade();
+                    }
+                    continue;
+                }
                 $bestInstalledScore = max($bestInstalledScore, $score);
                 continue;
             }
@@ -136,6 +164,11 @@ final readonly class PremiumCatalogProvider
                 $bestScore = $score;
                 $best = $entry;
             }
+        }
+
+        // Free install asking for Premium-only T3AI capability → upgrade message.
+        if ($bestFreeUpgrade !== null && $bestFreeUpgradeScore > $bestInstalledScore) {
+            return $bestFreeUpgrade;
         }
 
         // An installed extension that matches the request at least as well owns it, so the real
@@ -148,6 +181,35 @@ final readonly class PremiumCatalogProvider
         }
 
         return $best;
+    }
+
+    /**
+     * @param list<string> $terms
+     */
+    private function scoreTerms(string $needle, array $terms): int
+    {
+        $score = 0;
+        foreach ($terms as $term) {
+            if (self::containsTerm($needle, $term)) {
+                ++$score;
+            }
+        }
+
+        return $score;
+    }
+
+    /**
+     * Free T3AI sets EXTCONF ns_t3ai.edition = free in Free sync (Pro leaves it unset / pro).
+     */
+    private function isFreeEdition(string $extensionKey): bool
+    {
+        if ($extensionKey !== 'ns_t3ai') {
+            return false;
+        }
+
+        $edition = $GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['ns_t3ai']['edition'] ?? 'pro';
+
+        return is_string($edition) && strtolower($edition) === 'free';
     }
 
     /**
@@ -199,6 +261,11 @@ final readonly class PremiumCatalogProvider
     private function makesAnImageItself(string $query): bool
     {
         if (!$this->extensionAvailability->isLoaded('ns_t3ai')) {
+            return false;
+        }
+
+        // Free edition cannot generate images — let Free→Premium upsell handle the ask.
+        if ($this->isFreeEdition('ns_t3ai')) {
             return false;
         }
 
