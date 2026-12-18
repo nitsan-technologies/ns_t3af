@@ -364,6 +364,57 @@ final class CreditModeController
         }
     }
 
+    public function ipLockToggleAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $denied = $this->denyUnlessCreditsManager();
+        if ($denied !== null) {
+            return $denied;
+        }
+
+        if (!$this->creditModeResolver->isActive()) {
+            return new JsonResponse([
+                'status' => false,
+                'error_code' => 'not_active',
+                'userMessage' => 'Activate T3Planet Credits before changing IP lock.',
+            ], 400);
+        }
+
+        $body = $this->parseRequestBody($request);
+        if (!array_key_exists('enable', $body)) {
+            return new JsonResponse([
+                'status' => false,
+                'error_code' => CreditsApiErrorCodes::REQUIRED_FIELD_MISSING,
+                'userMessage' => 'Send enable as true or false.',
+            ], 400);
+        }
+
+        $enable = filter_var($body['enable'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        if ($enable === null) {
+            return new JsonResponse([
+                'status' => false,
+                'error_code' => CreditsApiErrorCodes::REQUIRED_FIELD_MISSING,
+                'userMessage' => 'Send enable as true or false.',
+            ], 400);
+        }
+
+        try {
+            $result = $this->tokenResolver->setIpLock($enable);
+            $balance = $this->fetchBalanceOrResync();
+
+            return new JsonResponse([
+                'status' => true,
+                'ip_lock_enforced' => $result['ip_lock_enforced'],
+                'bound_ip' => $result['bound_ip'],
+                'rebound' => $result['rebound'] ?? false,
+                'balance' => $balance,
+            ]);
+        } catch (CreditsApiException $exception) {
+            return $this->errorResponse($exception);
+        } catch (\Throwable $exception) {
+            return $this->unexpectedErrorResponse($exception);
+        }
+    }
+
     public function dashboardAction(ServerRequestInterface $request): ResponseInterface
     {
         $denied = $this->denyUnlessCreditsManager();

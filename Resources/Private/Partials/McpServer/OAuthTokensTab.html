@@ -3,6 +3,10 @@
       data-namespace-typo3-fluid="true">
 <f:variable name="ll" value="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod.xlf" />
 <f:variable name="tokenCount" value="{mcpConnections -> f:count()}" />
+<f:variable name="oauthColspan" value="9" />
+<f:if condition="{mcpWorkspacesLoaded} == 1">
+    <f:variable name="oauthColspan" value="10" />
+</f:if>
 
 <div class="aiu-mcp-oauth-tokens">
     <div class="callout callout-info mb-3 aiu-mcp-oauth-tokens__banner">
@@ -46,7 +50,9 @@
                         <th scope="col"><f:translate key="{ll}:module.mcpServer.table.created" /></th>
                         <th scope="col"><f:translate key="{ll}:module.mcpServer.table.lastUsed" /></th>
                         <th scope="col"><f:translate key="{ll}:module.mcpServer.table.expires" /></th>
-                        <th scope="col"><f:translate key="{ll}:module.mcpServer.table.workspace" /></th>
+                        <f:if condition="{mcpWorkspacesLoaded} == 1">
+                            <th scope="col"><f:translate key="{ll}:module.mcpServer.table.workspace" /></th>
+                        </f:if>
                         <th scope="col"><f:translate key="{ll}:module.mcpServer.table.token" /></th>
                         <th scope="col" class="actions"><f:translate key="{ll}:module.mcpServer.table.action" /></th>
                     </tr>
@@ -54,7 +60,7 @@
                 <tbody>
                     <f:if condition="{tokenCount} == 0">
                         <tr>
-                            <td colspan="10" class="aiu-empty"><f:translate key="{ll}:module.mcpServer.oauthTokens.empty" /></td>
+                            <td colspan="{oauthColspan}" class="aiu-empty"><f:translate key="{ll}:module.mcpServer.oauthTokens.empty" /></td>
                         </tr>
                     </f:if>
                     <f:for each="{mcpConnections}" as="conn">
@@ -89,7 +95,9 @@
                                 <f:format.date format="Y-m-d H:i:s">{conn.expires}</f:format.date>
                                 <f:if condition="{conn.expiresSoon} == 1"><span class="badge badge-warning ms-1"><f:translate key="{ll}:module.mcpServer.table.expiresSoon" /></span></f:if>
                             </td>
-                            <td><span class="badge badge-success">{conn.workspace}</span></td>
+                            <f:if condition="{mcpWorkspacesLoaded} == 1">
+                                <td><span class="badge badge-success">{conn.workspace}</span></td>
+                            </f:if>
                             <td>
                                 <div class="aiu-mcp-table-token">
                                     <code class="aiu-mcp-table__token" data-copy-target="token-{conn.uid}" data-token-uid="{conn.uid}">{conn.tokenPreview}</code>

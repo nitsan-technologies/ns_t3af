@@ -236,6 +236,20 @@ export function resolveToolDisplayLabel(source) {
   return String(source?.tool ?? source?.name ?? '').trim();
 }
 
+function formatTraceValue(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value) && typeof value.error === 'string') {
+    const keys = Object.keys(value);
+    if (keys.every((key) => key === 'error' || key === 'ok' || key === 'status')) {
+      return value.error;
+    }
+  }
+  try {
+    return JSON.stringify(value ?? null, null, 2);
+  } catch {
+    return String(value ?? '');
+  }
+}
+
 /**
  * @param {Array<object>} trace
  * @returns {string}
@@ -253,16 +267,8 @@ export function renderToolTrace(trace) {
       : '';
     let requestJson = '';
     let responseJson = '';
-    try {
-      requestJson = JSON.stringify(entry.request ?? null, null, 2);
-    } catch {
-      requestJson = String(entry.request ?? '');
-    }
-    try {
-      responseJson = JSON.stringify(entry.response ?? null, null, 2);
-    } catch {
-      responseJson = String(entry.response ?? '');
-    }
+    requestJson = formatTraceValue(entry.request);
+    responseJson = formatTraceValue(entry.response);
 
     return `<details class="nst3af-agent-trace__step">
       <summary>

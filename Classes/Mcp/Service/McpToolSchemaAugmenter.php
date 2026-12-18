@@ -49,6 +49,7 @@ readonly class McpToolSchemaAugmenter
         private McpWorkspaceEnumResolver $workspaceEnumResolver,
         private McpConnectedProviderEnumResolver $connectedProviderEnumResolver,
         private McpModeResolver $mcpModeResolver,
+        private WorkspaceListService $workspaceListService,
     ) {}
 
     /**
@@ -57,6 +58,10 @@ readonly class McpToolSchemaAugmenter
      */
     public function augment(array $inputSchema, bool $includeAiProvider = true, bool $includeWorkspaceId = true): array
     {
+        if ($includeWorkspaceId && !$this->workspaceListService->isWorkspacesExtensionLoaded()) {
+            $includeWorkspaceId = false;
+        }
+
         if (($inputSchema['type'] ?? null) !== 'object') {
             $inputSchema['type'] = 'object';
         }
@@ -372,7 +377,11 @@ readonly class McpToolSchemaAugmenter
 
         $schema = $this->schemaGenerator()->generate($reflection);
 
-        return $this->augment($schema, includeAiProvider: false);
+        return $this->augment(
+            $schema,
+            includeAiProvider: false,
+            includeWorkspaceId: $this->workspaceListService->isWorkspacesExtensionLoaded(),
+        );
     }
 
     /**
@@ -380,6 +389,10 @@ readonly class McpToolSchemaAugmenter
      */
     public function standardParameterDefinitions(bool $includeAiProvider = true, bool $includeWorkspaceId = true): array
     {
+        if (!$this->workspaceListService->isWorkspacesExtensionLoaded()) {
+            $includeWorkspaceId = false;
+        }
+
         $providerType = 'string';
         $providerDescription = $this->connectedProviderEnumResolver->buildDescription();
         $providerEnum = $this->connectedProviderEnumResolver->resolveEnum();
@@ -442,6 +455,10 @@ readonly class McpToolSchemaAugmenter
 
     private function resolveIncludeWorkspaceId(string $handlerClass): bool
     {
+        if (!$this->workspaceListService->isWorkspacesExtensionLoaded()) {
+            return false;
+        }
+
         if (is_subclass_of($handlerClass, McpFalStorageToolInterface::class)) {
             return false;
         }

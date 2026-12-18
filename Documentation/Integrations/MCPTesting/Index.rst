@@ -14,7 +14,7 @@ Prerequisites
 -------------
 
 Environment
-   TYPO3 **^13.4 || ^14.3**, PHP **>= 8.2**, ``typo3/cms-workspaces`` installed, ``ns_t3af`` enabled.
+   TYPO3 **^13.4 || ^14.3**, PHP **>= 8.2**, ``ns_t3af`` enabled. ``typo3/cms-workspaces`` is optional. Without it, draft and publish are unavailable, the workspace MCP tools do not run, and writes go to Live.
 
 Local stack (example)
 

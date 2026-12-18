@@ -94,6 +94,7 @@ use TYPO3\CMS\Core\Http\JsonResponse;
 use TYPO3\CMS\Core\Http\RedirectResponse;
 use TYPO3\CMS\Core\Page\PageRenderer;
 use TYPO3\CMS\Core\Pagination\SimplePagination;
+use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Core\View\ViewFactoryData;
 use TYPO3\CMS\Core\View\ViewFactoryInterface;
@@ -573,6 +574,7 @@ final class ModuleController extends AbstractAiUniverseModuleController
                 : $this->buildMcpRemoteConfigJson($mcpRemoteBridgeUrl),
         ];
 
+        $workspacesLoaded = $this->mcpWorkspaceListService->isWorkspacesExtensionLoaded();
         $hasDraftWorkspace = $this->mcpWorkspaceProvisionService->hasDraftWorkspace();
         $canCreateWorkspace = $beUser instanceof \TYPO3\CMS\Core\Authentication\BackendUserAuthentication
             && $this->mcpWorkspaceProvisionService->canUserCreateWorkspaces($beUser);
@@ -598,10 +600,11 @@ final class ModuleController extends AbstractAiUniverseModuleController
             'mcpConnectionHealth' => $this->mcpHealthService->listConnectionHealth($request),
             'mcpTransports' => $this->buildMcpTransportCards(),
             'mcpTransportGuides' => $this->buildMcpTransportClientGuides(),
+            'mcpWorkspacesLoaded' => $workspacesLoaded ? 1 : 0,
             'mcpWorkspaces' => $this->mcpWorkspaceListService->list(),
             'mcpSelectedWorkspaceId' => $this->mcpWorkspacePreferenceService->getForCurrentUser(),
             'mcpMode' => $mcpMode,
-            'mcpNeedsWorkspace' => !$hasDraftWorkspace ? 1 : 0,
+            'mcpNeedsWorkspace' => ($workspacesLoaded && !$hasDraftWorkspace) ? 1 : 0,
             'mcpCanCreateWorkspace' => $canCreateWorkspace ? 1 : 0,
             'mcpBasePath' => $basePath,
             'mcpServerUrl' => $serverUrl,
@@ -1124,6 +1127,7 @@ PY);
             ),
             'aiFeaturesSettingsGetUri' => (string) $this->uriBuilder->buildUriFromRoute('ajax_nst3af_feature_settings_get'),
             'aiFeaturesSettingsSaveUri' => (string) $this->uriBuilder->buildUriFromRoute('ajax_nst3af_feature_settings_save'),
+            ...$this->freeT3aiPromoCard(),
         ]);
 
         return $view->renderResponse('Module/AiFeatures');
@@ -1595,6 +1599,10 @@ PY);
 
     public function schedulerCliAction(ServerRequestInterface $request): ResponseInterface
     {
+        if ($denied = $this->denyUnlessCanAccessSchedulerCli($request)) {
+            return $denied;
+        }
+
         $view = $this->createModuleView($request, 'schedulerCli');
         $this->pageRenderer->loadJavaScriptModule('@nitsan/nst3af/scheduler-cli.js');
         $this->pageRenderer->loadJavaScriptModule('@typo3/scheduler/new-scheduler-task-wizard-button.js');
@@ -1656,6 +1664,10 @@ PY);
 
     public function schedulerCliRunAction(ServerRequestInterface $request): ResponseInterface
     {
+        if ($denied = $this->denyUnlessCanAccessSchedulerCli($request)) {
+            return $denied;
+        }
+
         $body = $request->getParsedBody();
         $payload = $this->normalizeRunPayload(is_array($body) ? $body : []);
         $result = $this->schedulerCliTaskService->runCommand($payload['command'], $payload['params']);
@@ -1666,11 +1678,11 @@ PY);
 
         return new RedirectResponse((string) $this->uriBuilder->buildUriFromRoute(
             't3af_dashboard.scheduler_cli',
-            [
+            array_merge($this->routeParamsForPage($request), [
                 'mode' => 'library',
                 'flash' => $result['ok'] === 1 ? 'scheduler-run-ok' : 'scheduler-run-fail',
                 'runOutput' => $result['ok'] === 1 ? (string) $result['output'] : (string) $result['error'],
-            ],
+            ]),
         ));
     }
 
@@ -2534,6 +2546,23 @@ PY);
         return $preferredRoute;
     }
 
+    private function denyUnlessCanAccessSchedulerCli(ServerRequestInterface $request): ?RedirectResponse
+    {
+        $user = $this->getBackendUser();
+        if ($user !== null && $this->moduleTabUtility->isTabVisible('schedulerCli', $user)) {
+            return null;
+        }
+
+        $fallback = $user !== null
+            ? ($this->moduleTabUtility->firstVisibleNonDashboardTabRoute($user) ?? 't3af_dashboard.overview')
+            : 't3af_dashboard.overview';
+
+        return new RedirectResponse((string) $this->uriBuilder->buildUriFromRoute(
+            $fallback,
+            array_merge($this->routeParamsForPage($request), ['flash' => 'scheduler-access-denied']),
+        ));
+    }
+
     private function denyUnlessCanModifyUsageLog(ServerRequestInterface $request): ?RedirectResponse
     {
         if ($this->recordAccessEnforcer->canModifyCatalogId($this->getBackendUser(), AiUniverseRecordMap::USAGE_REQUEST_LOG)) {
@@ -2572,5 +2601,35 @@ PY);
     private function resolveGlobalPromptsCatalogId(string $category): string
     {
         return AiUniverseRecordMap::AI_PROMPT_STORAGE;
+    }
+
+    /**
+     * @return array{showT3aiPromoCard: int, t3aiPromoUrl: string}
+     */
+    private function freeT3aiPromoCard(): array
+    {
+        $edition = strtolower(trim((string) ($GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['ns_t3ai']['edition'] ?? '')));
+        if ($edition !== 'free' || !ExtensionManagementUtility::isLoaded('ns_t3ai')) {
+            return [
+                'showT3aiPromoCard' => 0,
+                't3aiPromoUrl' => '',
+            ];
+        }
+
+        $url = 'https://t3planet.com/t3ai-typo3-extension';
+        if (class_exists(\NITSAN\NsT3Ai\Service\Upgrade\FreeProductUrl::class)) {
+            $url = \NITSAN\NsT3Ai\Service\Upgrade\FreeProductUrl::URL;
+        }
+        if (class_exists(\NITSAN\NsT3Ai\Backend\PremiumStrip::class)) {
+            $trialUrl = GeneralUtility::makeInstance(\NITSAN\NsT3Ai\Backend\PremiumStrip::class)->trialUrl();
+            if ($trialUrl !== '') {
+                $url = $trialUrl;
+            }
+        }
+
+        return [
+            'showT3aiPromoCard' => 1,
+            't3aiPromoUrl' => $url,
+        ];
     }
 }

@@ -39,6 +39,9 @@ final class CreditsApiErrorParser
     private const EXTRA_KEYS = [
         'retry_after',
         'topup_url',
+        'bound_ip',
+        'declared_ip',
+        'ip_lock_enforced',
         'feature_key',
         'credits',
         'request_uuid',
