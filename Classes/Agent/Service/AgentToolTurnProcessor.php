@@ -865,6 +865,14 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             $this->pinDatasourceId($arguments, $requestText, $context, false, true);
             $body['arguments'] = $arguments;
         }
+        if ($toolName === 't3cs_training_summary' && self::quotedNames($requestText) !== []) {
+            $named = $this->datasourceRows($context, true);
+            $uid = is_array($named) ? self::quotedSourceTarget($requestText, $named) : 0;
+            if ($uid > 0) {
+                $arguments['dataId'] = $uid;
+                $body['arguments'] = $arguments;
+            }
+        }
         if ($toolName === 't3as_predefined_questions_create') {
             $answerTarget = self::addedAnswersTarget($requestText);
             if ($answerTarget !== null) {
@@ -986,7 +994,8 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      */
     private function resolveNamedSync(array $arguments, array &$body, array $context, string $correlationId): ?array
     {
-        $sources = $this->datasourceRows($context);
+        // A switched-off source can still be synced; it is not "not found".
+        $sources = $this->datasourceRows($context, true);
         if ($sources === null) {
             return null;
         }
@@ -2662,6 +2671,13 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             ];
         }
 
+        if (preg_match('/\b(?:training\s+summary|trainingszusammenfassung)\b/iu', $message) === 1) {
+            return [
+                'tool' => 't3cs_training_summary',
+                'arguments' => ['rootPageId' => 0, 'dataId' => 0],
+            ];
+        }
+
         if (self::asksAboutWrongChatbotAnswers($message) || self::asksAboutKnowledgeHealth($message)) {
             return [
                 'tool' => 't3cs_training_summary',
@@ -2798,6 +2814,16 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             preg_match(
                 '/\b(?:change|set|update|rename|deactivate|disable|activate|enable|sync|retry|reset'
                 . '|description|beschreibung|interval|intervall)\b/u',
+                $text,
+            ) === 1
+        ) {
+            return false;
+        }
+        // "show a maximum of 3 source links" is a chatbot setting; "the training summary of the data source" is a summary.
+        if (
+            self::messageChangesChatbotBehavior($message)
+            || preg_match(
+                '/\b(?:source\s+links?|quellenlinks?|summary|zusammenfassung|training\s+status|failed|fehlgeschlagen\w*|queue|warteschlange)\b/u',
                 $text,
             ) === 1
         ) {
@@ -3518,6 +3544,12 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
     public static function chatbotGreetingText(string $message): string
     {
         if (!self::mentionsGreeting($message)) {
+            return '';
+        }
+        if (
+            !self::asksToChangeGreeting($message)
+            && preg_match('/^\s*(?:what|which|how|show|tell|was|wie|welche\w*|zeig\w*)\b|\?\s*$/iu', $message) === 1
+        ) {
             return '';
         }
         $quoted = self::quotedNames($message);
@@ -4385,7 +4417,8 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      */
     private static function quotedNames(string $text): array
     {
-        if (preg_match_all('/[\'"“”]([^\'"“”]{2,})[\'"“”]/u', $text, $matches) < 1) {
+        // A quote inside a word is an apostrophe ("What's", "chatbot's"), not the start or end of a name.
+        if (preg_match_all('/(?<![\p{L}\p{N}])[\'"“”]([^\'"“”]{2,})[\'"“”](?![\p{L}\p{N}])/u', $text, $matches) < 1) {
             return [];
         }
 

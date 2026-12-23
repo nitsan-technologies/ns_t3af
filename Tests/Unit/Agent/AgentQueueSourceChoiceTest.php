@@ -613,6 +613,48 @@ final class AgentQueueSourceChoiceTest extends TestCase
     }
 
     #[Test]
+    public function anInactiveSourceInTheListCanBeSyncedByUid(): void
+    {
+        $sources = [
+            ['uid' => 8, 'name' => 'Asus', 'type' => 'sitemap', 'active' => true],
+            ['uid' => 13, 'name' => 'Paused pages', 'type' => 'web_pages', 'active' => false],
+        ];
+
+        $decision = AgentToolTurnProcessor::namedSyncDecision('Sync the data source with uid 13 now.', $sources, 'one', 0);
+        self::assertSame('use', $decision['action']);
+        self::assertSame(13, $decision['dataId']);
+    }
+
+    #[Test]
+    public function sourceLinksAndTrainingSummaryAreNotTheLearnsFromList(): void
+    {
+        $links = 'the AI chatbot on our website should show a maximum of 3 source links under its answers';
+        self::assertFalse(AgentToolTurnProcessor::asksWhatChatbotLearnsFrom($links));
+        self::assertNotSame('t3cs_list_datasources', AgentToolTurnProcessor::directToolRequest($links)['tool'] ?? null);
+
+        $summary = "Show the training summary of the data source 'QA-DEPTH-UI-1797415165'";
+        self::assertFalse(AgentToolTurnProcessor::asksWhatChatbotLearnsFrom($summary));
+        self::assertSame('t3cs_training_summary', AgentToolTurnProcessor::directToolRequest($summary)['tool'] ?? null);
+
+        self::assertTrue(AgentToolTurnProcessor::asksWhatChatbotLearnsFrom('Which sources does the chatbot learn from?'));
+        self::assertTrue(AgentToolTurnProcessor::asksWhatChatbotLearnsFrom('Zeig mir die Datenquellen vom Chatbot'));
+    }
+
+    #[Test]
+    public function aWelcomeMessageQuestionReadsTheSettings(): void
+    {
+        $question = "What's the chatbot's welcome message?";
+        self::assertSame('', AgentToolTurnProcessor::chatbotGreetingText($question));
+        $plan = AgentToolTurnProcessor::directToolRequest($question);
+        self::assertSame('t3ac_chatbot_settings_get', $plan['tool'] ?? null);
+
+        $tuned = AgentToolTurnProcessor::tuneChatbotArguments('t3ac_chatbot_settings_get', ['chatbotUid' => 0], $question);
+        self::assertArrayNotHasKey('operation', $tuned);
+
+        self::assertSame('Hi there', AgentToolTurnProcessor::chatbotGreetingText("Change the bot's welcome message to 'Hi there'"));
+    }
+
+    #[Test]
     public function aBotRefreshAGreetingAndARenameStayOnTheRightTool(): void
     {
         $sources = [
