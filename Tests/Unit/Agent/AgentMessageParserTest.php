@@ -20,6 +20,7 @@ declare(strict_types=1);
 namespace NITSAN\NsT3AF\Tests\Unit\Agent;
 
 use NITSAN\NsT3AF\Agent\Service\AgentMessageParser;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -114,4 +115,42 @@ final class AgentMessageParserTest extends TestCase
             $this->parser->stripComposerTokens('@file:1:user_upload/image.png explain this'),
         );
     }
+
+    /**
+     * @param array{name: string, arguments: array<string, int|string>, remainder: string} $expected
+     */
+    #[Test]
+    #[DataProvider('namedArgumentProvider')]
+    public function namedArgumentsKeepQuotedValuesTogether(string $message, array $expected): void
+    {
+        self::assertSame($expected, $this->parser->extractSlashCommand($message));
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: array{name: string, arguments: array<string, int|string>, remainder: string}}>
+     */
+    public static function namedArgumentProvider(): iterable
+    {
+        yield 'quoted value with spaces' => [
+            '/t3ac_chatbot_settings_get chatbotUid="1 OR 1=1"',
+            ['name' => 't3ac_chatbot_settings_get', 'arguments' => ['chatbotUid' => '1 OR 1=1'], 'remainder' => ''],
+        ];
+        yield 'single quoted value' => [
+            "/t3ac_chatbot_settings_get chatbotUid='abc'",
+            ['name' => 't3ac_chatbot_settings_get', 'arguments' => ['chatbotUid' => 'abc'], 'remainder' => ''],
+        ];
+        yield 'unquoted word' => [
+            '/t3ac_chatbot_settings_get chatbotUid=abc',
+            ['name' => 't3ac_chatbot_settings_get', 'arguments' => ['chatbotUid' => 'abc'], 'remainder' => ''],
+        ];
+        yield 'quoted integer stays int' => [
+            '/t3cs_training_summary rootPageId="48"',
+            ['name' => 't3cs_training_summary', 'arguments' => ['rootPageId' => 48], 'remainder' => ''],
+        ];
+        yield 'quoted key is free text' => [
+            '/x "a=b"',
+            ['name' => 'x', 'arguments' => [], 'remainder' => '"a=b"'],
+        ];
+    }
+
 }

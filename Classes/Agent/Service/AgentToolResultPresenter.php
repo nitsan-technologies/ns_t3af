@@ -149,9 +149,23 @@ final readonly class AgentToolResultPresenter
             && isset($details['summary'])
             && is_string($details['summary'])
             && trim($details['summary']) !== '';
-        if ($toolName === 't3cs_sync_datasource' || $toolName === 't3as_search_settings_get' || $toolName === 't3cs_usage_analytics_summary') {
+        if (
+            $toolName === 't3cs_sync_datasource'
+            || $toolName === 't3as_search_settings_get'
+            || $toolName === 't3cs_usage_analytics_summary'
+            || $toolName === 't3ac_chatbot_list'
+            || $toolName === 't3ac_chatbot_settings_get'
+            || $toolName === 'scheduler_get'
+            || $toolName === 'scheduler_list'
+            || $toolName === 't3cs_list_datasources'
+            || $toolName === 't3cs_training_summary'
+            || $toolName === 't3as_list_predefined_questions'
+        ) {
             // The sync sentence is the tool's scope and source. A model summary can name a different source.
-            // Search settings answer from the saved fields, not a second model call.
+            // Search / chatbot reads answer from the saved fields, not a second model call.
+            // Scheduler timestamps must stay as real UTC dates — an LLM invents wrong days from Unix times.
+            // Data source lists carry Unix times and cron expressions, and a model summary shows the raw
+            // timestamp, misreads the interval and mixes up active counts, queue items and chunks.
             $allowLlmSummary = false;
         }
         if (
@@ -560,6 +574,13 @@ final readonly class AgentToolResultPresenter
         if ($uid > 0) {
             $label .= ' [#' . $uid . ']';
         }
+        $error = trim((string) ($row['errorMessage'] ?? $row['error_message'] ?? ''));
+        if ($error !== '' && strcasecmp($status, 'Failed') === 0) {
+            if (mb_strlen($error) > 120) {
+                $error = rtrim(mb_substr($error, 0, 119)) . '…';
+            }
+            $label .= ' — ' . $error;
+        }
 
         return $label;
     }
@@ -785,10 +806,52 @@ final readonly class AgentToolResultPresenter
             }
         }
 
+        if ($toolName === 't3cs_list_datasources') {
+            $sources = $this->datasourceListContent($details);
+            if ($sources !== null) {
+                return $sources;
+            }
+        }
+
+        if ($toolName === 't3cs_training_summary') {
+            $training = $this->trainingSummaryContent($details);
+            if ($training !== null) {
+                return $training;
+            }
+        }
+
+        if ($toolName === 't3as_list_predefined_questions') {
+            $questions = $this->predefinedQuestionsContent($details);
+            if ($questions !== null) {
+                return $questions;
+            }
+        }
+
+        if ($toolName === 't3ac_chatbot_list') {
+            $list = $this->chatbotListContent($details);
+            if ($list !== null) {
+                return $list;
+            }
+        }
+
+        if ($toolName === 't3ac_chatbot_settings_get') {
+            $chatbot = $this->chatbotSettingsContent($details);
+            if ($chatbot !== null) {
+                return $chatbot;
+            }
+        }
+
         if ($toolName === 't3cs_usage_analytics_summary') {
             $usage = $this->usageAnalyticsContent($details);
             if ($usage !== null) {
                 return $usage;
+            }
+        }
+
+        if ($toolName === 'scheduler_get') {
+            $scheduler = $this->schedulerGetContent($details);
+            if ($scheduler !== null) {
+                return $scheduler;
             }
         }
 
@@ -828,6 +891,121 @@ final readonly class AgentToolResultPresenter
         }
 
         return null;
+    }
+
+    /**
+     * Each chatbot with name, uid and active state — not only the count line.
+     */
+    private function chatbotListContent(mixed $details): ?string
+    {
+        if (!is_array($details) || isset($details['error'])) {
+            return null;
+        }
+        $items = $details['items'] ?? null;
+        if (!is_array($items) || $items === []) {
+            $summary = trim((string) ($details['summary'] ?? ''));
+
+            return $summary !== '' ? $summary : 'There is no AI Chatbot yet.';
+        }
+        $lines = [];
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $uid = (int) ($item['chatbotUid'] ?? $item['uid'] ?? 0);
+            $title = trim((string) ($item['title'] ?? ''));
+            if ($title === '') {
+                $title = 'Chatbot';
+            }
+            $active = ($item['active'] ?? false) === true || $item['active'] === 1 || $item['active'] === '1';
+            $site = (int) ($item['siteRootPageId'] ?? 0);
+            $siteBit = $site > 0 ? ', site root ' . $site : '';
+            $onSite = ($item['onThisSite'] ?? false) === true ? ' (this site)' : '';
+            $lines[] = sprintf(
+                '%s (uid %d) – %s%s%s',
+                $title,
+                $uid,
+                $active ? 'active' : 'inactive',
+                $siteBit,
+                $onSite,
+            );
+        }
+        if ($lines === []) {
+            return trim((string) ($details['summary'] ?? 'There is no AI Chatbot yet.'));
+        }
+        $lead = trim((string) ($details['summary'] ?? ''));
+        if ($lead === '') {
+            $lead = count($lines) . ' chatbot(s).';
+        }
+
+        return $lead . "\n" . implode("\n", $lines);
+    }
+
+    /**
+     * Real chatbot settings only. No legacy model/role warnings and no raw field names.
+     */
+    private function chatbotSettingsContent(mixed $details): ?string
+    {
+        if (!is_array($details) || isset($details['error'])) {
+            return null;
+        }
+        $settings = is_array($details['settings'] ?? null) ? $details['settings'] : $details;
+        $uid = (int) ($details['chatbotUid'] ?? $settings['uid'] ?? 0);
+        $title = trim((string) ($settings['title'] ?? ''));
+        if ($title === '') {
+            $title = 'Chatbot';
+        }
+        $active = $this->settingOn($settings['active'] ?? 0);
+        $greeting = $this->plainInstructions((string) ($settings['first_message'] ?? $settings['firstMessage'] ?? ''));
+        $color = trim((string) ($settings['color'] ?? ''));
+        $position = trim((string) ($settings['position'] ?? ''));
+        $language = trim((string) ($settings['chatbot_language'] ?? $settings['chatbotLanguage'] ?? ''));
+        $instructions = $this->plainInstructions((string) ($settings['instructions'] ?? ''));
+        $root = (int) ($settings['chatbot_root_page'] ?? $settings['chatbotRootPage'] ?? 0);
+
+        $parts = [];
+        $parts[] = sprintf(
+            '%s (uid %d) is %s.',
+            $title,
+            $uid > 0 ? $uid : (int) ($settings['uid'] ?? 0),
+            $active ? 'active' : 'inactive',
+        );
+        if ($root > 0) {
+            $parts[] = 'Site root page ' . $root . '.';
+        }
+        $parts[] = $greeting === ''
+            ? 'No welcome message is set.'
+            : 'Welcome message: "' . $greeting . '".';
+        if ($color !== '') {
+            $parts[] = 'Colour ' . $color . '.';
+        }
+        if ($position !== '') {
+            $parts[] = 'Position ' . $position . '.';
+        }
+        $visitorLanguage = $this->settingOn(
+            $settings['answer_in_visitor_language'] ?? $settings['answerInVisitorLanguage'] ?? 0,
+        );
+        if ($visitorLanguage) {
+            $parts[] = 'It answers in the visitor\'s language.';
+        } elseif ($language !== '') {
+            $parts[] = 'Default language id ' . $language . '.';
+        }
+        $transcripts = $this->settingOn(
+            $settings['enable_email_transcript'] ?? $settings['enableEmailTranscript'] ?? 0,
+        );
+        $transcriptFrom = trim((string) ($settings['email_transcript_from'] ?? $settings['emailTranscriptFrom'] ?? ''));
+        if ($transcripts) {
+            $parts[] = $transcriptFrom !== ''
+                ? 'Chat transcript emails are switched on (from address ' . $transcriptFrom . ').'
+                : 'Chat transcript emails are switched on.';
+        } else {
+            $parts[] = 'Chat transcripts are not emailed.';
+        }
+        $parts[] = $instructions === ''
+            ? 'No instructions are set.'
+            : 'Instructions: "' . $instructions . '".';
+
+        return implode(' ', $parts);
     }
 
     /**
@@ -889,6 +1067,58 @@ final readonly class AgentToolResultPresenter
     }
 
     /**
+     * Real scheduler run times as UTC dates. Unix timestamps must never go to the model for formatting.
+     */
+    private function schedulerGetContent(mixed $details): ?string
+    {
+        if (!is_array($details) || isset($details['error'])) {
+            return null;
+        }
+        $uid = (int) ($details['uid'] ?? 0);
+        $description = trim((string) ($details['description'] ?? ''));
+        $taskType = trim((string) ($details['tasktype'] ?? ''));
+        $disabled = ($details['disable'] ?? 0) === 1 || ($details['disable'] ?? false) === true;
+        $next = $this->formatUnixUtc((int) ($details['nextexecution'] ?? 0));
+        $last = $this->formatUnixUtc((int) ($details['lastexecution_time'] ?? 0));
+        $failed = trim((string) ($details['lastexecution_failure'] ?? ''));
+
+        $parts = [];
+        $title = $description !== '' ? $description : ($taskType !== '' ? $taskType : 'Scheduler task');
+        $parts[] = $uid > 0
+            ? sprintf('%s (uid %d) is %s.', $title, $uid, $disabled ? 'disabled' : 'enabled')
+            : sprintf('%s is %s.', $title, $disabled ? 'disabled' : 'enabled');
+        if ($taskType !== '' && $description !== '') {
+            $parts[] = 'Type ' . $taskType . '.';
+        }
+        $parts[] = $next !== null
+            ? 'Next run ' . $next . '.'
+            : 'No next run is scheduled.';
+        $parts[] = $last !== null
+            ? 'Last run ' . $last . '.'
+            : 'It has not run yet.';
+        if ($failed !== '') {
+            $parts[] = 'Last run failed: ' . $failed . '.';
+        }
+
+        return implode(' ', $parts);
+    }
+
+    private function formatUnixUtc(int $timestamp): ?string
+    {
+        if ($timestamp <= 0) {
+            return null;
+        }
+
+        try {
+            return (new \DateTimeImmutable('@' . $timestamp))
+                ->setTimezone(new \DateTimeZone('UTC'))
+                ->format('Y-m-d H:i:s') . ' UTC';
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
      * The usage counts for the requested period. A period with no rows is still those counts.
      */
     private function usageAnalyticsContent(mixed $details): ?string
@@ -903,7 +1133,7 @@ final readonly class AgentToolResultPresenter
         $from = trim((string) ($details['periodFrom'] ?? ''));
         $to = trim((string) ($details['periodTo'] ?? ''));
         if ($from !== '' && $to !== '') {
-            return $this->translator->translate('agent.usage.summaryRange', [
+            $lead = $this->translator->translate('agent.usage.summaryRange', [
                 $from,
                 $to,
                 $searches,
@@ -911,25 +1141,244 @@ final readonly class AgentToolResultPresenter
                 $positive,
                 $negative,
             ]);
+        } else {
+            $period = trim((string) ($details['period'] ?? ''));
+            if ($period === '') {
+                $period = 'this period';
+            }
+            $lead = $this->translator->translate('agent.usage.summary', [
+                $period,
+                $searches,
+                $chats,
+                $positive,
+                $negative,
+            ]);
         }
 
-        $period = trim((string) ($details['period'] ?? ''));
-        if ($period === '') {
-            $period = 'this period';
-        }
+        return $lead . $this->usageFeedbackSplitSentence($details);
+    }
 
-        return $this->translator->translate('agent.usage.summary', [
-            $period,
-            $searches,
-            $chats,
-            $positive,
-            $negative,
+    /**
+     * Search vs chatbot thumbs when the tool returned the split counts.
+     *
+     * @param array<string, mixed> $details
+     */
+    private function usageFeedbackSplitSentence(array $details): string
+    {
+        if (!array_key_exists('searchFeedbackNegativeCount', $details)
+            && !array_key_exists('chatbotFeedbackNegativeCount', $details)
+        ) {
+            return '';
+        }
+        $searchNeg = (int) ($details['searchFeedbackNegativeCount'] ?? 0);
+        $chatNeg = (int) ($details['chatbotFeedbackNegativeCount'] ?? 0);
+        $searchPos = (int) ($details['searchFeedbackPositiveCount'] ?? 0);
+        $chatPos = (int) ($details['chatbotFeedbackPositiveCount'] ?? 0);
+        $split = $this->translator->translate('agent.usage.feedbackSplit', [
+            $searchPos,
+            $searchNeg,
+            $chatPos,
+            $chatNeg,
         ]);
+        if ($split === '' || $split === 'agent.usage.feedbackSplit') {
+            $split = sprintf(
+                ' Search feedback: %d positive, %d negative. Chatbot feedback: %d positive, %d negative.',
+                $searchPos,
+                $searchNeg,
+                $chatPos,
+                $chatNeg,
+            );
+        }
+
+        return $split;
     }
 
     /**
      * The visible sync reply is the scope and the source the tool reported.
      */
+    /**
+     * @param array<string, mixed> $details
+     */
+    private static function syncQueuedCount(array $details): int
+    {
+        $stats = $details['syncStats'] ?? null;
+        if (is_array($stats) && isset($stats['queued'])) {
+            return max(0, (int) $stats['queued']);
+        }
+        if (isset($details['queued'])) {
+            return max(0, (int) $details['queued']);
+        }
+        $results = $details['results'] ?? null;
+        if (!is_array($results)) {
+            return 0;
+        }
+        $total = 0;
+        foreach ($results as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $rowStats = $row['syncStats'] ?? null;
+            if (is_array($rowStats)) {
+                $total += max(0, (int) ($rowStats['queued'] ?? 0));
+            }
+        }
+
+        return $total;
+    }
+
+    /**
+     * Data sources of a site, one line each. Dates are UTC, cron intervals are words, and queue items
+     * (pages or records waiting for training) are kept apart from embedded chunks.
+     */
+    private function datasourceListContent(mixed $details): ?string
+    {
+        if (!is_array($details) || isset($details['error']) || !is_array($details['datasources'] ?? null)) {
+            return null;
+        }
+        $rows = array_values(array_filter($details['datasources'], 'is_array'));
+        $rootPageId = (int) ($details['rootPageId'] ?? 0);
+        $site = $rootPageId > 0 ? ' for site root ' . $rootPageId : '';
+        $inactiveNotShown = (int) ($details['inactiveNotShown'] ?? 0);
+        $note = $inactiveNotShown > 0
+            ? ' ' . $inactiveNotShown . ' switched-off data source(s) are not in this list.'
+            : '';
+        if ($rows === []) {
+            return 'There are no data sources' . $site . '.' . $note;
+        }
+
+        $active = 0;
+        $lines = [];
+        foreach ($rows as $row) {
+            $isActive = $this->settingOn($row['isActive'] ?? false);
+            if ($isActive) {
+                ++$active;
+            }
+            $uid = (int) ($row['uid'] ?? 0);
+            $name = trim((string) ($row['name'] ?? ''));
+            if ($name === '') {
+                $name = 'Data source';
+            }
+            $parts = [
+                $isActive ? 'active' : 'inactive',
+            ];
+            $status = trim((string) ($row['status'] ?? ''));
+            if ($status !== '') {
+                $parts[] = 'status ' . $status;
+            }
+            $parts[] = (int) ($row['embeddedChunks'] ?? 0) . ' embedded chunks';
+            $queue = is_array($row['queue'] ?? null) ? $row['queue'] : [];
+            $parts[] = sprintf(
+                'queue items: %d completed, %d pending, %d processing, %d failed',
+                (int) ($queue['completed'] ?? 0),
+                (int) ($queue['pending'] ?? 0),
+                (int) ($queue['processing'] ?? 0),
+                (int) ($queue['failed'] ?? 0),
+            );
+            $interval = self::describeCronInterval(trim((string) ($row['interval'] ?? '')));
+            if ($interval !== '') {
+                $parts[] = $interval;
+            }
+            $updated = $this->formatUnixUtc((int) ($row['tstamp'] ?? 0));
+            if ($updated !== null) {
+                $parts[] = 'last update ' . $updated;
+            }
+            $lines[] = sprintf('- %s (uid %d): %s.', $name, $uid, implode(', ', $parts));
+        }
+
+        $count = count($rows);
+        $lead = sprintf(
+            '%d data source(s)%s: %d active, %d inactive.',
+            $count,
+            $site,
+            $active,
+            $count - $active,
+        );
+
+        return $lead . "\n" . implode("\n", $lines) . ($note !== '' ? "\n" . trim($note) : '');
+    }
+
+    /**
+     * The training summary tool already writes an exact sentence (queue items and chunks kept apart).
+     */
+    private function trainingSummaryContent(mixed $details): ?string
+    {
+        if (!is_array($details) || isset($details['error'])) {
+            return null;
+        }
+        $message = $details['message'] ?? null;
+        if (!is_string($message) || trim($message) === '') {
+            return null;
+        }
+
+        return trim($message);
+    }
+
+    private function predefinedQuestionsContent(mixed $details): ?string
+    {
+        if (!is_array($details) || isset($details['error']) || !is_array($details['questions'] ?? null)) {
+            return null;
+        }
+        $titles = [];
+        foreach ($details['questions'] as $question) {
+            if (!is_array($question)) {
+                continue;
+            }
+            $title = trim((string) ($question['title'] ?? ''));
+            if ($title === '') {
+                continue;
+            }
+            $uid = (int) ($question['uid'] ?? 0);
+            $titles[] = $uid > 0 ? sprintf('"%s" (uid %d)', $title, $uid) : sprintf('"%s"', $title);
+        }
+        if ($titles === []) {
+            return 'There are no predefined questions yet.';
+        }
+
+        return sprintf(
+            '%d predefined question(s): %s.',
+            count($titles),
+            implode(', ', $titles),
+        );
+    }
+
+    /**
+     * Common cron expressions as words. Anything else is shown as the cron expression itself.
+     */
+    private static function describeCronInterval(string $cron): string
+    {
+        if ($cron === '') {
+            return '';
+        }
+        $fields = preg_split('/\s+/', $cron) ?: [];
+        if (count($fields) !== 5) {
+            return 'sync schedule ' . $cron;
+        }
+        [$minute, $hour, $dayOfMonth, $month, $dayOfWeek] = $fields;
+        $everyDay = $dayOfMonth === '*' && $month === '*' && $dayOfWeek === '*';
+        if ($everyDay && $hour === '*' && $minute === '*') {
+            return 'syncs every minute';
+        }
+        if ($everyDay && $hour === '*' && preg_match('/^\*(?:\/(\d+))?$/', $minute, $m) === 1 && isset($m[1])) {
+            return (int) $m[1] === 1 ? 'syncs every minute' : 'syncs every ' . (int) $m[1] . ' minutes';
+        }
+        if ($everyDay && $hour === '*' && ctype_digit($minute)) {
+            return 'syncs hourly';
+        }
+        if ($everyDay && preg_match('/^\*\/(\d+)$/', $hour, $m) === 1 && ctype_digit($minute)) {
+            return (int) $m[1] === 1 ? 'syncs hourly' : 'syncs every ' . (int) $m[1] . ' hours';
+        }
+        if ($everyDay && ctype_digit($hour) && ctype_digit($minute)) {
+            return sprintf('syncs daily at %02d:%02d', (int) $hour, (int) $minute);
+        }
+        if ($dayOfMonth === '*' && $month === '*' && ctype_digit($dayOfWeek) && ctype_digit($hour) && ctype_digit($minute)) {
+            $days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+            return sprintf('syncs weekly on %s at %02d:%02d', $days[(int) $dayOfWeek] ?? $dayOfWeek, (int) $hour, (int) $minute);
+        }
+
+        return 'sync schedule ' . $cron;
+    }
+
     private function syncResultContent(mixed $details): ?string
     {
         if (!is_array($details) || ($details['success'] ?? false) !== true) {
@@ -942,11 +1391,19 @@ final readonly class AgentToolResultPresenter
             if ($name === '') {
                 $name = (string) (int) ($details['dataId'] ?? 0);
             }
+            $queued = self::syncQueuedCount($details);
+            if ($immediate && $queued > 0) {
+                return $this->translator->translate('agent.sync.queuedOne', [$name, (string) $queued]);
+            }
 
             return $this->translator->translate($immediate ? 'agent.sync.ranOne' : 'agent.sync.requestedOne', [$name]);
         }
         if ($scope === 'all') {
             $count = (int) ($details['sourcesRequested'] ?? $details['sourcesProcessed'] ?? $details['totalSources'] ?? 0);
+            $queued = self::syncQueuedCount($details);
+            if ($immediate && $queued > 0) {
+                return $this->translator->translate('agent.sync.queuedAll', [(string) $count, (string) $queued]);
+            }
 
             return $this->translator->translate($immediate ? 'agent.sync.ranAll' : 'agent.sync.requestedAll', [$count]);
         }

@@ -154,6 +154,27 @@ final readonly class AgentTurnRouter
             }
         }
 
+        // Typed slash commands (plain, named and JSON arguments): refuse an ID that is not a positive
+        // whole number before defaults such as "the current page" or "the site chatbot" are filled in.
+        if ($typedSlash && $selectedTool !== '') {
+            try {
+                AgentSlashIdGuard::assertValidIds($toolArguments);
+            } catch (\InvalidArgumentException $exception) {
+                $messages = [[
+                    'role' => 'assistant',
+                    'content' => $exception->getMessage(),
+                    'meta' => [
+                        'type' => 'error',
+                        'tool' => $selectedTool,
+                        'correlationId' => $correlationId,
+                    ],
+                ]];
+                $this->emitMessages($emitEvent, $messages);
+
+                return $messages;
+            }
+        }
+
         $body['arguments'] = $toolArguments;
 
         if ($selectedTool !== '') {

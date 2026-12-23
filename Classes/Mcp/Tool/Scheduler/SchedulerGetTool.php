@@ -29,6 +29,7 @@ use Mcp\Capability\Attribute\McpTool;
 use NITSAN\NsT3AF\Mcp\Attribute\McpToolSeverity;
 use NITSAN\NsT3AF\Mcp\Contract\McpNonAiToolInterface;
 use NITSAN\NsT3AF\Mcp\Enum\ToolSeverity;
+use NITSAN\NsT3AF\Mcp\Service\McpToolAccessGate;
 use NITSAN\NsT3AF\Mcp\Service\RecordService;
 use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 
@@ -50,7 +51,10 @@ readonly class SchedulerGetTool implements McpNonAiToolInterface
         'lastexecution_context',
     ];
 
-    public function __construct(private RecordService $recordService) {}
+    public function __construct(
+        private RecordService $recordService,
+        private McpToolAccessGate $toolAccessGate,
+    ) {}
 
     #[McpTool(
         name: 'scheduler_get',
@@ -61,6 +65,8 @@ readonly class SchedulerGetTool implements McpNonAiToolInterface
         if (!ExtensionManagementUtility::isLoaded('scheduler')) {
             return json_encode(['error' => 'cms-scheduler extension is not installed'], JSON_THROW_ON_ERROR);
         }
+
+        $this->toolAccessGate->assertMayUseTool('scheduler_get');
 
         $record = $this->recordService->findByUid(self::TABLE, $uid, self::READ_FIELDS);
 

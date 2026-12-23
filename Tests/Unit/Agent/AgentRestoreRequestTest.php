@@ -45,6 +45,15 @@ final class AgentRestoreRequestTest extends TestCase
     }
 
     #[Test]
+    public function undoInsideQuotedDescriptionIsNotARestore(): void
+    {
+        self::assertFalse(AgentRestoreRequest::matches("Set the description of the data source with uid 16 to 'MT undo test'."));
+        self::assertFalse(AgentRestoreRequest::matches('Rename the page to "Undo changes guide".'));
+        self::assertTrue(AgentRestoreRequest::matches('hmm undo that'));
+        self::assertTrue(AgentRestoreRequest::matches('undo that please'));
+    }
+
+    #[Test]
     public function theLatestChangeThatStillHasUndoIsUsed(): void
     {
         $changeId = AgentRestoreRequest::latestChangeId([

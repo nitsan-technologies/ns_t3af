@@ -267,7 +267,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             ];
         }
 
-        $choiceTurn = $this->choiceTurnBeforeRun($toolName, $body, $context, $catalog, $correlationId);
+        $choiceTurn = $this->choiceTurnBeforeRun($toolName, $body, $context, $catalog, $correlationId, $user);
         if ($choiceTurn !== null) {
             return $choiceTurn;
         }
@@ -275,6 +275,9 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         $searchRead = $this->searchSettingsReadTool($toolName, $body, $catalog);
         if ($searchRead !== null) {
             $tool = $searchRead;
+        }
+        if ($toolName === 't3ac_chatbot_settings' && !self::isChatbotSettingsOperation($body['arguments'] ?? null)) {
+            return $this->queueNotice($this->translator->translate('agent.chatbot.operationNotSupported'), $correlationId);
         }
         $chatbotRead = $this->chatbotSettingsReadTool($toolName, $body, $catalog);
         if ($chatbotRead !== null) {
@@ -814,7 +817,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      * @param array{executable: list<array<string, mixed>>, locked: list<array<string, mixed>>} $catalog
      * @return array{role: string, content: string, meta: array<string, mixed>}|null
      */
-    private function choiceTurnBeforeRun(string $toolName, array &$body, array $context, array $catalog, string $correlationId): ?array
+    private function choiceTurnBeforeRun(string $toolName, array &$body, array $context, array $catalog, string $correlationId, BackendUserAuthentication $user): ?array
     {
         $arguments = is_array($body['arguments'] ?? null) ? $body['arguments'] : [];
         $requestText = trim((string) ($body['userMessage'] ?? '')) . ' ' . trim((string) ($body['requestQuery'] ?? ''));
@@ -850,10 +853,28 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
                 $this->pinDatasourceId($arguments, $requestText, $context, true);
                 $body['arguments'] = $arguments;
             }
+            // The interval the editor named is sent as that word, whatever cron the model wrote.
+            $requestedInterval = self::requestedSyncInterval($requestText);
+            if ($requestedInterval !== '') {
+                $arguments = is_array($body['arguments'] ?? null) ? $body['arguments'] : $arguments;
+                if (trim((string) ($arguments['operation'] ?? '')) !== '') {
+                    $arguments['interval'] = $requestedInterval;
+                    $body['arguments'] = $arguments;
+                }
+            }
         }
-        if ($toolName === 't3cs_reset_failed_queue_item' && self::asksToRetryFailedTraining($requestText)) {
-            $this->pinDatasourceId($arguments, $requestText, $context, false);
+        if ($toolName === 't3cs_reset_failed_queue_item' && (self::asksToRetryFailedTraining($requestText) || self::asksToResetAQueueItem($requestText))) {
+            // A source the editor named in quotes is the one: a guessed data id is replaced.
+            $this->pinDatasourceId($arguments, $requestText, $context, false, true);
             $body['arguments'] = $arguments;
+        }
+        if ($toolName === 't3cs_training_summary' && self::quotedNames($requestText) !== []) {
+            $named = $this->datasourceRows($context, true);
+            $uid = is_array($named) ? self::quotedSourceTarget($requestText, $named) : 0;
+            if ($uid > 0) {
+                $arguments['dataId'] = $uid;
+                $body['arguments'] = $arguments;
+            }
         }
         if ($toolName === 't3as_predefined_questions_create') {
             $answerTarget = self::addedAnswersTarget($requestText);
@@ -870,6 +891,11 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             return $unsaved;
         }
         if ($toolName === 't3cs_sync_datasource') {
+            if (self::asksAboutKnowledgeHealth($requestText) || self::asksAboutWrongChatbotAnswers($requestText)) {
+                $body['arguments'] = ['rootPageId' => 0, 'dataId' => 0];
+
+                return $this->execute('t3cs_training_summary', $context, $body, $user, $correlationId);
+            }
             $named = $this->resolveNamedSync($arguments, $body, $context, $correlationId);
             if ($named !== null) {
                 return $named;
@@ -971,7 +997,8 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      */
     private function resolveNamedSync(array $arguments, array &$body, array $context, string $correlationId): ?array
     {
-        $sources = $this->datasourceRows($context);
+        // A switched-off source can still be synced; it is not "not found".
+        $sources = $this->datasourceRows($context, true);
         if ($sources === null) {
             return null;
         }
@@ -1029,16 +1056,23 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
     }
 
     /**
+     * A source that was switched off is saved as hidden and is not in the default list.
+     * Follow-ups on a named source (re-activate, rename, describe) ask for those too.
+     *
      * @param array<string, mixed> $context
      * @return list<array<string, mixed>>|null null when the list could not be read
      */
-    private function datasourceRows(array $context): ?array
+    private function datasourceRows(array $context, bool $includeInactive = false): ?array
     {
         $rootPageId = $this->listingRootPageId($context);
         if ($rootPageId <= 0) {
             return null;
         }
-        $payload = $this->invokePayload('t3cs_list_datasources', ['rootPageId' => $rootPageId]);
+        $arguments = ['rootPageId' => $rootPageId];
+        if ($includeInactive) {
+            $arguments['includeInactive'] = 1;
+        }
+        $payload = $this->invokePayload('t3cs_list_datasources', $arguments);
         if ($payload === null || (isset($payload['error']) && is_string($payload['error']))) {
             return null;
         }
@@ -1057,18 +1091,45 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      * @param array<string, mixed> $arguments
      * @param array<string, mixed> $context
      */
-    private function pinDatasourceId(array &$arguments, string $requestText, array $context, bool $rename): void
+    private function pinDatasourceId(array &$arguments, string $requestText, array $context, bool $rename, bool $quotedNameOwnsIt = false): void
     {
+        if (!$rename) {
+            // Include inactive sources: failed items often sit on a switched-off source.
+            $withInactive = $this->datasourceRows($context, true);
+            if (is_array($withInactive)) {
+                $preferred = self::trainingSourceTarget($requestText, $withInactive);
+                if ($preferred > 0) {
+                    $arguments['dataId'] = $preferred;
+
+                    return;
+                }
+            }
+        }
         if ((int) ($arguments['dataId'] ?? 0) > 0) {
+            if (!$quotedNameOwnsIt || self::quotedNames($requestText) === []) {
+                return;
+            }
+            $named = $this->datasourceRows($context, true);
+            $uid = is_array($named) ? self::quotedSourceTarget($requestText, $named) : 0;
+            if ($uid > 0) {
+                $arguments['dataId'] = $uid;
+            }
+
             return;
         }
-        $rows = $this->datasourceRows($context);
+        $rows = $this->datasourceRows($context, $rename);
         if (!is_array($rows)) {
             return;
         }
         $uid = $rename
             ? self::datasourceRenameTarget($requestText, $rows)
             : self::trainingSourceTarget($requestText, $rows);
+        if ($uid === 0 && !$rename) {
+            $withInactive = $this->datasourceRows($context, true);
+            if (is_array($withInactive) && count($withInactive) > count($rows)) {
+                $uid = self::trainingSourceTarget($requestText, $withInactive);
+            }
+        }
         if ($uid > 0) {
             $arguments['dataId'] = $uid;
         }
@@ -1083,7 +1144,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      */
     private function pinDescribedDatasource(array &$arguments, string $requestText, array $context, string $correlationId): ?array
     {
-        $rows = $this->datasourceRows($context);
+        $rows = $this->datasourceRows($context, true);
         if ($rows === null) {
             return null;
         }
@@ -1101,19 +1162,19 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             ];
         }
         if ($update['status'] === 'ask') {
-            return $this->sourceChoiceTurn($correlationId, 'agent.source.whichUpdate', 't3cs_save_datasource', $update['ids'], $rows, [
+            return $this->sourceChoiceTurn($correlationId, 'agent.source.whichUpdate', 't3cs_save_datasource', $update['ids'], $rows, self::withRequestedInterval([
                 'operation' => 'update',
                 'description' => $update['description'],
-            ]);
+            ], $requestText));
         }
         if ($update['status'] !== 'use') {
             return null;
         }
-        $arguments = [
+        $arguments = self::withRequestedInterval([
             'operation' => 'update',
             'dataId' => $update['dataId'],
             'description' => $update['description'],
-        ];
+        ], $requestText);
 
         return null;
     }
@@ -1128,11 +1189,26 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      */
     private function pinUsageDatasource(array &$arguments, string $requestText, array $history, array $context, string $correlationId): ?array
     {
-        $rows = $this->datasourceRows($context);
+        $rows = $this->datasourceRows($context, true);
         if ($rows === null) {
             return null;
         }
+        $named = self::explicitDatasourceUid($requestText);
+        if ($named > 0) {
+            // "uid 3" names the source. Words in the sentence do not override it, and an unknown id is
+            // answered by the "not found" check next.
+            $arguments = self::withRequestedInterval(array_merge(['operation' => 'update', 'dataId' => $named], self::datasourceUsageFields($requestText)), $requestText);
+
+            return null;
+        }
         $update = self::usageSourceUpdate($requestText, $history, $rows);
+        $given = (int) ($arguments['dataId'] ?? 0);
+        if ($update['status'] === 'ask' && $update['ids'] === [] && $given > 0 && isset(self::knownSources($rows)[$given])) {
+            // No word names a source, so the source the model already chose on this site stays.
+            $arguments = self::withRequestedInterval(array_merge(['operation' => 'update', 'dataId' => $given], self::datasourceUsageFields($requestText)), $requestText);
+
+            return null;
+        }
         if ($update['status'] === 'ask') {
             $pending = ['operation' => 'update'];
             foreach (['usageType', 'activate'] as $field) {
@@ -1140,6 +1216,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
                     $pending[$field] = $update[$field];
                 }
             }
+            $pending = self::withRequestedInterval($pending, $requestText);
             if ($update['ids'] === []) {
                 $arguments = $pending;
                 $arguments['dataId'] = 0;
@@ -1159,6 +1236,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         if (array_key_exists('activate', $update)) {
             $arguments['activate'] = $update['activate'];
         }
+        $arguments = self::withRequestedInterval($arguments, $requestText);
 
         return null;
     }
@@ -1230,7 +1308,8 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         if ($rootPageId <= 0) {
             return null;
         }
-        $payload = $this->invokePayload('t3cs_list_datasources', ['rootPageId' => $rootPageId]);
+        // A switched-off source still exists: a follow-up on it is not "not found".
+        $payload = $this->invokePayload('t3cs_list_datasources', ['rootPageId' => $rootPageId, 'includeInactive' => 1]);
         if ($payload === null || (isset($payload['error']) && is_string($payload['error']))) {
             return null;
         }
@@ -1600,6 +1679,19 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
     public static function appliedChangesInConversation(array $history): array
     {
         $saved = [];
+        $undoneChangeIds = [];
+        foreach ($history as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $meta = is_array($entry['meta'] ?? null) ? $entry['meta'] : [];
+            if (($meta['undone'] ?? false) === true) {
+                $changeId = trim((string) ($meta['changeId'] ?? ''));
+                if ($changeId !== '') {
+                    $undoneChangeIds[$changeId] = true;
+                }
+            }
+        }
         foreach ($history as $entry) {
             if (!is_array($entry)) {
                 continue;
@@ -1607,6 +1699,10 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             $meta = is_array($entry['meta'] ?? null) ? $entry['meta'] : [];
             $type = (string) ($meta['type'] ?? '');
             $draft = is_array($meta['draft'] ?? null) ? $meta['draft'] : [];
+            $changeId = trim((string) ($meta['changeId'] ?? $draft['changeId'] ?? ''));
+            if (($meta['undone'] ?? false) === true || ($changeId !== '' && isset($undoneChangeIds[$changeId]))) {
+                continue;
+            }
             if ($type === 'readback_result') {
                 $note = trim(AgentPromptBuilder::appliedRecordsNote($meta), ' .');
                 if (str_starts_with($note, 'Records: ')) {
@@ -1686,6 +1782,22 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
                 'inactive' => self::asksForInactiveSource($text),
             ];
         }
+        // "FAQ PDF" matches the FAQ word for Q&A — still a PDF request when type is pdf or the message says PDF.
+        if ($type === 'pdf' || self::asksForPdfSource($text)) {
+            $pdfUrl = trim((string) ($arguments['pdfUrl'] ?? $arguments['pdf_url'] ?? ''));
+            $pdfTypeValue = trim((string) ($arguments['typeValue'] ?? $arguments['type_value'] ?? ''));
+            $namedUrl = self::httpUrlInText($text);
+            $hasRealUrl = $namedUrl !== null || ($pdfUrl !== '' && !self::isPlaceholderPdfLocation($pdfUrl));
+            $hasRealPath = $pdfTypeValue !== '' && !self::isPlaceholderPdfLocation($pdfTypeValue);
+            if (!$hasRealUrl && !$hasRealPath) {
+                return ['action' => 'ask_pdf'];
+            }
+            if (self::isPlaceholderPdfLocation($pdfUrl) || self::isPlaceholderPdfLocation($pdfTypeValue)) {
+                return ['action' => 'ask_pdf'];
+            }
+
+            return ['action' => 'keep'];
+        }
         if (self::asksForQaSource($text)) {
             return ['action' => 'keep'];
         }
@@ -1748,6 +1860,9 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         $name = self::namedDatasourceTitle($text);
         $pairs = self::qaPairsFromQaLines($text);
         if ($pairs === []) {
+            $pairs = self::qaPairFromProseBotAnswer($text);
+        }
+        if ($pairs === []) {
             return null;
         }
         $lower = mb_strtolower($text);
@@ -1757,6 +1872,8 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             || str_contains($lower, 'fuer den bot')
             || str_contains($lower, 'add these answers')
             || str_contains($lower, 'add the answers')
+            || str_contains($lower, 'add an answer')
+            || str_contains($lower, 'an answer for the bot')
             || str_contains($lower, 'diese antworten');
         if (!$forTheBot) {
             return null;
@@ -1806,6 +1923,46 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         return $pairs;
     }
 
+    /**
+     * Free-form "add an answer for the bot: …" without Q:/A: lines still belongs on a Q&A source.
+     *
+     * @return list<array{q: string, a: string}>
+     */
+    public static function qaPairFromProseBotAnswer(string $text): array
+    {
+        $stripped = self::withoutTrailingDatasourceName($text);
+        if (
+            preg_match(
+                '/\b(?:add\s+(?:an\s+)?answer|an\s+answer)\s+for\s+the\s+(?:chat)?bot\s*[:\-–]\s*(.+)$/isu',
+                $stripped,
+                $match,
+            ) !== 1
+            && preg_match(
+                '/\b(?:antwort)\s+für\s+den\s+(?:chat)?bot\s*[:\-–]\s*(.+)$/isu',
+                $stripped,
+                $match,
+            ) !== 1
+        ) {
+            return [];
+        }
+        $answer = trim($match[1]);
+        $answer = trim($answer, " \t.\"'");
+        if ($answer === '' || mb_strlen($answer) < 3) {
+            return [];
+        }
+        $question = 'Customer question';
+        if (preg_match('/\basking about\s+([^.,;?!]+)/iu', $text, $about) === 1) {
+            $topic = trim((string) $about[1]);
+            if ($topic !== '') {
+                $question = 'About ' . $topic;
+            }
+        } elseif (preg_match('/\b(?:how long|when|what|where|do you|can you)[^?\n]{0,80}\?/iu', $text, $asked) === 1) {
+            $question = trim((string) $asked[0]);
+        }
+
+        return [['q' => $question, 'a' => $answer]];
+    }
+
     public static function withoutTrailingDatasourceName(string $text): string
     {
         $stripped = preg_replace(
@@ -1838,6 +1995,28 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             || str_contains($text, 'text source')
             || str_contains($text, 'textdatenquelle')
             || str_contains($text, 'textquelle');
+    }
+
+    public static function asksForPdfSource(string $text): bool
+    {
+        $text = mb_strtolower($text);
+
+        return preg_match('/\bpdf\b/u', $text) === 1
+            && preg_match('/\b(?:add|create|train|learn|for the bot|datenquelle|source)\b/u', $text) === 1;
+    }
+
+    public static function isPlaceholderPdfLocation(string $value): bool
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return false;
+        }
+        $lower = mb_strtolower($value);
+
+        return preg_match(
+            '/your[-_ ]?server|your[-_ ]?website|example\.com|path\/to|faq_pdf_path|placeholder|\/path\/to\//u',
+            $lower,
+        ) === 1;
     }
 
     /**
@@ -1979,6 +2158,13 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         if ($adjustment['action'] === 'ask_text') {
             return $this->datasourceSentenceTurn($correlationId, 'agent.datasource.whichText', 'What text should this data source contain?');
         }
+        if ($adjustment['action'] === 'ask_pdf') {
+            return $this->datasourceSentenceTurn(
+                $correlationId,
+                'agent.datasource.whichPdf',
+                'Please send the FAQ PDF as a fileadmin path or an http(s) URL. I will not draft a data source with a placeholder link.',
+            );
+        }
         if ($adjustment['action'] === 'web_pages') {
             $url = (string) ($adjustment['url'] ?? '');
             $arguments['type'] = 'web_pages';
@@ -2083,7 +2269,41 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             || str_contains($text, 'chatbot einstellungen')
             || str_contains($text, 'einstellungen des chatbots')
             || str_contains($text, 'einstellungen für den chatbot')
+            || self::asksToReadChatbotSettings($text)
             || self::messageChangesChatbotBehavior($text);
+    }
+
+    /**
+     * Questions about transcripts, answer language, greeting, colours — read via t3ac_chatbot_settings_get.
+     */
+    public static function asksToReadChatbotSettings(string $text): bool
+    {
+        $text = mb_strtolower($text);
+        if (str_contains($text, 'data source') || str_contains($text, 'datasource') || str_contains($text, 'datenquelle')) {
+            return false;
+        }
+        // "are the chat transcripts emailed?" often has no "chatbot"/"bot" word.
+        if (
+            preg_match('/\b(?:transcript\w*|transkript\w*)\b/u', $text) === 1
+            && preg_match('/\b(?:email(?:ed)?|e-mail|mail(?:ed)?)\b/u', $text) === 1
+        ) {
+            return true;
+        }
+        $aboutBot = preg_match('/\b(?:chat-?bots?|bot)\b|\b(?:the|our|my|unser\w*)\s+bot\b/u', $text) === 1;
+        if (!$aboutBot) {
+            return false;
+        }
+        if (preg_match('/\b(?:transcript\w*|email(?:ed)?|e-mail|transkript\w*)\b/u', $text) === 1) {
+            return true;
+        }
+        if (preg_match('/\b(?:what|which|welche\w*|in what)\s+language\b|\b(?:answer|antwort\w*)\s+in\b.{0,20}\blanguage\b|\bsprache\b/u', $text) === 1) {
+            return true;
+        }
+        if (preg_match('/\b(?:visitor(?:\'s|s)?|besucher\w*)\s+(?:language|sprache)\b/u', $text) === 1) {
+            return true;
+        }
+
+        return preg_match('/\b(?:welcome|greeting|begr(?:ü|ue)(?:ß|ss)ung|colour|color|farbe|position)\b/u', $text) === 1;
     }
 
     /**
@@ -2303,7 +2523,35 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      */
     public static function chatbotSettingsNeedLicenceMessage(string $text, bool $chatbotToolLocked): bool
     {
-        return $chatbotToolLocked && self::asksForChatbotSettings($text);
+        return $chatbotToolLocked
+            && (self::asksForChatbotSettings($text) || self::asksAboutChatbotWhileLocked($text));
+    }
+
+    /**
+     * Only used while the chatbot tools are locked: a question about which chatbots exist, or a change to
+     * the chatbot's instructions, look or visibility, is the licence message. The model must not answer it
+     * with training data sources, AI Search settings or a menu path. A data-source, usage or AI Search
+     * request is not one of these.
+     */
+    public static function asksAboutChatbotWhileLocked(string $text): bool
+    {
+        $text = mb_strtolower($text);
+        if (preg_match('/\b(?:data\s*sources?|datasources?|datenquellen?|training|usage|analytics|statistic\w*|nutzung|questions?\s+(?:asked|answered)|fragen)\b/u', $text) === 1) {
+            return false;
+        }
+        // "Which AI chatbots are configured", "what bots do I have", "list the chatbots", "Welche Chatbots gibt es".
+        if (preg_match('/\b(?:which|what|welche\w*|how\s+many|wie\s+viele)\s+(?:(?:ai|ki)[\s-]*)?(?:chat-?)?bots\b/u', $text) === 1) {
+            return true;
+        }
+        if (preg_match('/\b(?:list|show|zeig\w*)\s+(?:me\s+|us\s+)?(?:all\s+|my\s+|our\s+|the\s+|alle\s+|meine\s+)?(?:(?:ai|ki)[\s-]*)?(?:chat-?)?bots\b/u', $text) === 1) {
+            return true;
+        }
+        // A change to the chatbot itself: it names the bot and a property of it.
+        $aboutBot = preg_match('/\b(?:(?:ai|ki)[\s-]*)?chat-?bots?\b|\b(?:the|our|my|den|der|die|unser\w*)\s+bot\b/u', $text) === 1;
+        $change = preg_match('/\b(?:change|set|update|hide|show|turn|enable|disable|make|rename|configure|edit|add|[äa]ndere\w*|setze\w*|aktualisier\w*|verstecke\w*|zeige\w*|aktivier\w*|deaktivier\w*)\b/u', $text) === 1;
+        $property = preg_match('/\b(?:instructions?|rules?|tone|greeting|welcome|colou?rs?|mobile|desktop|widget|position|language|avatar|title|persona|prompt|style|active|activate|deactivate|enable|disable|anweisung\w*|regel\w*|begr(?:ü|ue)(?:ß|ss)ung|farbe|sprache|mobil\w*|titel|aktiv)\b/u', $text) === 1;
+
+        return $aboutBot && $change && $property;
     }
 
     /**
@@ -2412,10 +2660,63 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             ];
         }
 
+        if (self::asksToReadChatbotSettings($message) && !self::asksWhatChatbotLearnsFrom($message)) {
+            return [
+                'tool' => 't3ac_chatbot_settings_get',
+                'arguments' => ['chatbotUid' => 0],
+            ];
+        }
+
+        if (self::asksWhatChatbotLearnsFrom($message)) {
+            return [
+                'tool' => 't3cs_list_datasources',
+                'arguments' => ['rootPageId' => 0, 'includeInactive' => 1],
+            ];
+        }
+
+        if (preg_match('/\b(?:training\s+summary|trainingszusammenfassung)\b/iu', $message) === 1) {
+            return [
+                'tool' => 't3cs_training_summary',
+                'arguments' => ['rootPageId' => 0, 'dataId' => 0],
+            ];
+        }
+
+        if (self::asksAboutWrongChatbotAnswers($message) || self::asksAboutKnowledgeHealth($message)) {
+            if (self::alsoAsksForUsageNumbers($message)) {
+                // Training status and usage numbers are two tools; the model answers both.
+                return null;
+            }
+
+            return [
+                'tool' => 't3cs_training_summary',
+                'arguments' => ['rootPageId' => 0, 'dataId' => 0],
+            ];
+        }
+
+        // Retry before "why": "one page failed … retry it" also matches the why matcher (page + failed + bot).
         if (self::asksToRetryFailedTraining($message)) {
             return [
                 'tool' => 't3cs_reset_failed_queue_item',
                 'arguments' => ['dataId' => 0, 'queueItemUid' => 0],
+            ];
+        }
+
+        if (self::asksWhyTrainingFailed($message)) {
+            return [
+                'tool' => 't3cs_training_summary',
+                'arguments' => ['rootPageId' => 0, 'dataId' => 0],
+            ];
+        }
+
+        if (self::asksAboutUsageAnalytics($message)) {
+            $period = self::usagePeriodFromMessage($message);
+            if ($period === '') {
+                $period = '7d';
+            }
+
+            return [
+                'tool' => 't3cs_usage_analytics_summary',
+                'arguments' => ['rootPageId' => 0, 'period' => $period],
             ];
         }
 
@@ -2427,32 +2728,32 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
 
             return [
                 'tool' => 't3cs_save_datasource',
-                'arguments' => [
+                'arguments' => self::withRequestedInterval([
                     'operation' => 'update',
                     'dataId' => 0,
                     'description' => $description,
-                ],
+                ], $message),
             ];
         }
 
         if (self::asksToChangeDatasourceUsage($message, $history)) {
             return [
                 'tool' => 't3cs_save_datasource',
-                'arguments' => array_merge(
-                    ['operation' => 'update', 'dataId' => 0],
+                'arguments' => self::withRequestedInterval(array_merge(
+                    ['operation' => 'update', 'dataId' => self::explicitDatasourceUid($message)],
                     self::datasourceUsageFields($message),
-                ),
+                ), $message),
             ];
         }
 
         if (self::asksToRenameADatasource($message)) {
             return [
                 'tool' => 't3cs_save_datasource',
-                'arguments' => [
+                'arguments' => self::withRequestedInterval([
                     'operation' => 'update',
-                    'dataId' => 0,
+                    'dataId' => self::explicitDatasourceUid($message),
                     'name' => self::renamedDatasourceName($message),
-                ],
+                ], $message),
             ];
         }
 
@@ -2507,6 +2808,152 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         return preg_match('/\b(?:everything|all|alle|alles)\b/u', $text) === 1;
     }
 
+    /**
+     * "What does the chatbot learn from?" must list this site's real data sources, not a generic capability list.
+     */
+    public static function asksWhatChatbotLearnsFrom(string $message): bool
+    {
+        $text = mb_strtolower($message);
+        if (preg_match('/\b(?:ke_search|solr|elasticsearch)\b/u', $text) === 1) {
+            return false;
+        }
+        // A write about one named source is not "what does it learn from?".
+        if (
+            preg_match(
+                '/\b(?:change|set|update|rename|deactivate|disable|activate|enable|sync|retry|reset'
+                . '|description|beschreibung|interval|intervall)\b/u',
+                $text,
+            ) === 1
+        ) {
+            return false;
+        }
+        // "show a maximum of 3 source links" is a chatbot setting; "the training summary of the data source" is a summary.
+        if (
+            self::messageChangesChatbotBehavior($message)
+            || preg_match(
+                '/\b(?:source\s+links?|quellenlinks?|summary|zusammenfassung|training\s+status|failed|fehlgeschlagen\w*|queue|warteschlange)\b/u',
+                $text,
+            ) === 1
+        ) {
+            return false;
+        }
+        $asksList = preg_match(
+            '/\b(?:learn from|lernt von|learns from|know about|weiß über|weiss ueber|wissensquellen?)\b/u',
+            $text,
+        ) === 1
+            || preg_match('/\b(?:which|what|welche\w*|list|show|zeig\w*)\b.{0,40}\b(?:sources?|quellen?|datenquellen?)\b/u', $text) === 1
+            || preg_match('/\b(?:sources?|quellen?|datenquellen?)\b.{0,40}\b(?:learn|use[sd]?|lernt|nutzt)\b/u', $text) === 1;
+
+        if (!$asksList) {
+            return false;
+        }
+
+        return preg_match('/\b(?:bot|chatbot|search|suche|ki-suche|ai search|source|quelle)\b/u', $text) === 1;
+    }
+
+    /**
+     * "Which pages failed and why?" needs the training summary / Failed queue, not a guessed cause.
+     */
+    public static function asksWhyTrainingFailed(string $message): bool
+    {
+        $text = mb_strtolower($message);
+        if (preg_match('/\b(?:failed|fehlgeschlagen\w*|failure)\b/u', $text) !== 1) {
+            return false;
+        }
+        // A retry request is not a "why" question, even when it names a page.
+        if (self::asksToRetryFailedTraining($message)) {
+            return false;
+        }
+
+        return preg_match('/\b(?:why|warum|weshalb|error|fehler|show|zeig\w*|which|welche\w*|pages?|seiten?)\b/u', $text) === 1
+            && preg_match('/\b(?:learn|training|bot|chatbot|queue|warteschlange|source|quelle)\b/u', $text) === 1;
+    }
+
+    /**
+     * "Is the chatbot's knowledge up to date?" is a read of training status, not a sync card.
+     */
+    public static function asksAboutKnowledgeHealth(string $message): bool
+    {
+        $text = mb_strtolower($message);
+        if (preg_match('/\b(?:sync|refresh|re-?train|neu lernen|jetzt lernen)\b/u', $text) === 1) {
+            return false;
+        }
+        if (preg_match('/\b(?:bot|chatbot|knowledge|training|datenquelle|source|wissens)\b/u', $text) !== 1) {
+            return false;
+        }
+
+        return preg_match(
+            '/\b(?:up to date|upto date|up-to-date|aktuell|training status|how (?:is|are) (?:the )?training'
+            . '|is (?:the )?(?:chatbot\'?s? )?knowledge|knowledge (?:up to date|ready|trained))\b/u',
+            $text,
+        ) === 1;
+    }
+
+    /**
+     * "Why is the bot answering wrong?" means the website chatbot / AI Search training, not the backend AI Agent.
+     */
+    public static function asksAboutWrongChatbotAnswers(string $message): bool
+    {
+        $text = mb_strtolower($message);
+        if (preg_match('/\b(?:who are you|what are you|wer bist du|was bist du)\b/u', $text) === 1) {
+            return false;
+        }
+        // Thumbs / ratings are usage analytics, not training quality.
+        if (preg_match('/\b(?:thumbs?\s*-?\s*(?:down|up)|feedback|bewertet\w*|bewertung\w*|rated|rating)\b/u', $text) === 1) {
+            return false;
+        }
+        if (preg_match('/\b(?:bot|chatbot|chat-bot|ki-chatbot|search|suche)\b/u', $text) !== 1) {
+            return false;
+        }
+
+        return preg_match(
+            '/\b(?:answer(?:ing)?|antwort\w*)\b.{0,40}\b(?:wrong|incorrect|bad|badly|outdated|hallucin\w*|falsch|schlecht|veraltet)\b'
+            . '|\b(?:wrong|incorrect|bad|badly|outdated|hallucin\w*|falsch|schlecht|veraltet)\b.{0,40}\b(?:answer\w*|antwort\w*|bot|chatbot)\b'
+            . '|\bwhy\s+is\s+(?:the\s+)?(?:bot|chatbot|search)\b/u',
+            $text,
+        ) === 1;
+    }
+
+    /**
+     * Usage counts, "how is the search doing?", thumbs-down / schlecht bewertet — not settings or training.
+     */
+    /**
+     * "…is the knowledge up to date, and how many people used the search this week?" also asks for usage.
+     */
+    public static function alsoAsksForUsageNumbers(string $message): bool
+    {
+        $text = mb_strtolower($message);
+        if (preg_match('/\b(?:usage|statistik|nutzung|analytics)\b/u', $text) === 1) {
+            return true;
+        }
+
+        return preg_match('/\b(?:how many|wie viele|wie oft)\b/u', $text) === 1
+            && preg_match('/\b(?:people|leute|visitors?|besuche?r|searches|used|genutzt|benutzt)\b/u', $text) === 1;
+    }
+
+    public static function asksAboutUsageAnalytics(string $message): bool
+    {
+        $text = mb_strtolower($message);
+        if (preg_match('/\b(?:thumbs?\s*-?\s*(?:down|up)|feedback|bewertet\w*|bewertung\w*|rated|rating)\b/u', $text) === 1) {
+            return preg_match('/\b(?:search|suche|chatbot|bot|answer|antwort)\b/u', $text) === 1;
+        }
+        // "answering wrong / schlecht" without a rating word is training, not KPIs.
+        if (self::asksAboutWrongChatbotAnswers($message) || self::asksAboutKnowledgeHealth($message)) {
+            return false;
+        }
+        if (preg_match('/\b(?:usage|statistik|nutzung|analytics)\b/u', $text) === 1) {
+            return true;
+        }
+        if (preg_match('/\b(?:how is|how are|how many|wie (?:viele|oft)|doing|läuft|laeuft)\b/u', $text) !== 1) {
+            return false;
+        }
+
+        return preg_match(
+            '/\b(?:search|suche|chatbot|bot|people|leute|visitors?|besuche?r|searches|nachfragen)\b/u',
+            $text,
+        ) === 1;
+    }
+
     public static function asksToRetryFailedTraining(string $message): bool
     {
         $text = mb_strtolower($message);
@@ -2521,6 +2968,35 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         }
 
         return preg_match('/\b(?:article|artikel|source|quelle|training|bot|chatbot|one|eintrag)\b/u', $text) === 1;
+    }
+
+    /**
+     * "Reset the queue item of 'X' that is Processing back to Pending": a reset request without the word "failed".
+     * Only used to find the source the editor named; the tool decides whether the item can be reset.
+     */
+    public static function asksToResetAQueueItem(string $message): bool
+    {
+        $text = mb_strtolower($message);
+        if (preg_match('/\b(?:translat\w*|übersetz\w*|uebersetz\w*)\b/u', $text) === 1) {
+            return false;
+        }
+        if (preg_match('/\b(?:reset|retry|requeue|re-queue|zurücksetzen|zuruecksetzen|erneut)\b/u', $text) !== 1) {
+            return false;
+        }
+
+        return preg_match('/\b(?:queue|items?|eintr\w+)\b/u', $text) === 1;
+    }
+
+    /**
+     * The one source whose name the editor wrote in quotes (exact name, any case); 0 when none or several match.
+     *
+     * @param list<array<string, mixed>> $sources
+     */
+    public static function quotedSourceTarget(string $text, array $sources): int
+    {
+        $ids = array_values(array_unique(self::matchingSourceIds($text, self::knownSources($sources))));
+
+        return count($ids) === 1 ? $ids[0] : 0;
     }
 
     public static function asksToRenameADatasource(string $message): bool
@@ -2554,6 +3030,10 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
 
     public static function renamedDatasourceName(string $message): string
     {
+        // "Rename 'Old' to 'New'": the new name is the quoted text after "to", not the first quote.
+        if (preg_match('/\b(?:to|zu|as)\s+[\'"“”„«»]([^\'"“”„«»]{2,})[\'"“”„«»]/iu', $message, $after) === 1 && trim($after[1]) !== '') {
+            return trim($after[1]);
+        }
         $quoted = self::quotedNames($message);
         if ($quoted !== []) {
             return $quoted[0];
@@ -2608,6 +3088,55 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         }
 
         return preg_match('/\b(?:data\s*sources?|datasources?|datenquellen?)\b/u', $text) === 1;
+    }
+
+    /**
+     * The sync interval the editor named as daily, hourly or weekly, or an empty string.
+     * Quoted text (names, descriptions) is ignored. A request with a clock time, a cron, or two different words is left to the model.
+     */
+    public static function requestedSyncInterval(string $message): string
+    {
+        $text = mb_strtolower(trim((string) preg_replace('/[\'"“”„][^\'"“”„]+[\'"“”„]/u', ' ', $message)));
+        if ($text === '') {
+            return '';
+        }
+        if (preg_match('/\b(?:sync\w*|synchron\w*|interval\w*|schedul\w*|frequen\w*|refresh\w*|crawl\w*|re-?train\w*|update\s+rate|aktualisier\w*|intervall|rhythmus)\b/u', $text) !== 1) {
+            return '';
+        }
+        if (
+            preg_match('/\b(?:at|um|ab)\s+\d{1,2}(?::\d{2})?\b|\b\d{1,2}(?::\d{2})?\s*(?:am|pm|uhr|h)\b|(?:^|\s)[\d*\/,-]+\s+[\d*\/,-]+\s+[\d*\/,-]+\s+[\d*\/,-]+\s+[\d*\/,-]+(?:\s|$)/u', $text) === 1
+        ) {
+            return '';
+        }
+        $found = [];
+        $patterns = [
+            'daily' => '/\bdaily\b|\bevery\s+day\b|\bonce\s+a\s+day\b|\bt(?:ä|ae)glich\b|\bjeden\s+tag\b/u',
+            'hourly' => '/\bhourly\b|\bevery\s+hour\b|\bonce\s+an\s+hour\b|\bst(?:ü|ue)ndlich\b|\bjede\s+stunde\b/u',
+            'weekly' => '/\bweekly\b|\bevery\s+week\b|\bonce\s+a\s+week\b|\bw(?:ö|oe)chentlich\b|\bjede\s+woche\b/u',
+        ];
+        foreach ($patterns as $word => $pattern) {
+            if (preg_match($pattern, $text) === 1) {
+                $found[] = $word;
+            }
+        }
+
+        return count($found) === 1 ? $found[0] : '';
+    }
+
+    /**
+     * Adds the interval the editor named to the arguments of a data source save.
+     *
+     * @param array<string, mixed> $arguments
+     * @return array<string, mixed>
+     */
+    public static function withRequestedInterval(array $arguments, string $message): array
+    {
+        $interval = self::requestedSyncInterval($message);
+        if ($interval !== '') {
+            $arguments['interval'] = $interval;
+        }
+
+        return $arguments;
     }
 
     public static function datasourceDescriptionName(string $message): string
@@ -2843,6 +3372,15 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             return false;
         }
         $text = mb_strtolower($message);
+        // "Deactivate / switch off / disable the data source ..." sets that source inactive.
+        // A create, a sync, or a schedule change in the same sentence is not that.
+        if (
+            preg_match('/\b(?:deactivate|disable|switch\s+off|turn\s+off|deaktiviere\w*|ausschalten|abschalten)\b/u', $text) === 1
+            && preg_match('/\b(?:data\s*source|datasource|datenquelle)\b/u', $text) === 1
+            && preg_match('/\b(?:create|add|new|erstell\w*|anleg\w*|hinzuf\w*|sync\w*|refresh\w*|crawl\w*|schedul\w*|interval\w*)\b/u', $text) !== 1
+        ) {
+            return true;
+        }
         $changes = preg_match("/\b(?:shouldn't|should not|shouldnt|nicht mehr)\b.{0,80}\b(?:use|verwend\w*|nutzen)\b/u", $text) === 1
             || preg_match('/\bonly the (?:chat-?bot|bot|search)\b|\bnur (?:der|die|das) (?:chat-?bot|bot|suche)\b/iu', $text) === 1;
         if (!$changes) {
@@ -2903,9 +3441,33 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      */
     public static function datasourceRenameTarget(string $text, array $sources): int
     {
-        $stripped = preg_replace('/[\'"“”„«»][^\'"“”„«»]*[\'"“”„«»]/u', ' ', $text) ?? $text;
+        $known = self::knownSources($sources);
+        $named = self::explicitDatasourceUid($text);
+        if ($named > 0 && isset($known[$named])) {
+            return $named;
+        }
+        // Only the new name (the quote after "to") is ignored. A quoted name of the source itself still counts.
+        $stripped = preg_replace('/\b(?:to|zu|as)\s+[\'"“”„«»][^\'"“”„«»]*[\'"“”„«»]/iu', ' ', $text, 1, $replaced);
+        if ($stripped === null || $replaced === 0) {
+            $stripped = preg_replace('/[\'"“”„«»][^\'"“”„«»]*[\'"“”„«»]/u', ' ', $text) ?? $text;
+        }
 
         return self::trainingSourceTarget($stripped, $sources);
+    }
+
+    /**
+     * The source uid the editor wrote: "uid 17", "data id 17", "data source 17".
+     */
+    public static function explicitDatasourceUid(string $message): int
+    {
+        if (preg_match('/\b(?:uid|data\s*id|dataid)\s*#?\s*(\d+)\b/iu', $message, $match) === 1) {
+            return (int) $match[1];
+        }
+        if (preg_match('/\b(?:data\s*source|datasource|datenquelle|quelle)\s+#?(\d+)\b/iu', $message, $match) === 1) {
+            return (int) $match[1];
+        }
+
+        return 0;
     }
 
     /**
@@ -2914,18 +3476,102 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
     public static function trainingSourceTarget(string $text, array $sources): int
     {
         $known = self::knownSources($sources);
+        $only = self::onlyNamedSourceIds($text, $known);
+        if (count($only) === 1) {
+            return $only[0];
+        }
         $matches = self::matchingSourceIds($text, $known);
         if (count($matches) === 1) {
             return $matches[0];
         }
         $topic = self::topicSourceIds($text, $known);
+        $excluded = self::excludedSourceIds($text, $known);
+        if ($excluded !== []) {
+            $filtered = array_values(array_diff($topic, $excluded));
+            if (count($filtered) === 1) {
+                return $filtered[0];
+            }
+            if (count($filtered) > 1) {
+                $topic = $filtered;
+            }
+        }
 
         return count($topic) === 1 ? $topic[0] : 0;
+    }
+
+    /**
+     * "only the blush one" / "only retry the blush" picks that source when the name matches.
+     *
+     * @param array<int, array<string, mixed>> $known
+     * @return list<int>
+     */
+    public static function onlyNamedSourceIds(string $text, array $known): array
+    {
+        if (preg_match_all('/\bonly\s+(?:retry\s+|reset\s+)?(?:the\s+)?(\p{L}{3,})/iu', $text, $matches) < 1) {
+            return [];
+        }
+
+        return self::sourceIdsMatchingWords($known, $matches[1]);
+    }
+
+    /**
+     * "leave the engagement one alone" / "not the engagement" drops that source from a topic match.
+     *
+     * @param array<int, array<string, mixed>> $known
+     * @return list<int>
+     */
+    public static function excludedSourceIds(string $text, array $known): array
+    {
+        $words = [];
+        if (preg_match_all('/\b(?:leave|except|ohne)\s+(?:the\s+)?(\p{L}{3,})/iu', $text, $matches) >= 1) {
+            $words = array_merge($words, $matches[1]);
+        }
+        if (preg_match_all('/\bnot\s+(?:the\s+)?(\p{L}{3,})\b/iu', $text, $matches) >= 1) {
+            $words = array_merge($words, $matches[1]);
+        }
+        if ($words === []) {
+            return [];
+        }
+
+        return self::sourceIdsMatchingWords($known, $words);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $known
+     * @param list<string> $words
+     * @return list<int>
+     */
+    private static function sourceIdsMatchingWords(array $known, array $words): array
+    {
+        $ids = [];
+        foreach ($words as $word) {
+            $word = mb_strtolower(trim((string) $word));
+            if ($word === '' || in_array($word, ['the', 'one', 'alone', 'this', 'that', 'failed', 'retry', 'item'], true)) {
+                continue;
+            }
+            foreach ($known as $uid => $source) {
+                if (!is_array($source)) {
+                    continue;
+                }
+                $name = mb_strtolower(trim((string) ($source['name'] ?? '')));
+                if ($name !== '' && str_contains($name, $word)) {
+                    $ids[] = (int) $uid;
+                }
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 
     public static function chatbotGreetingText(string $message): string
     {
         if (!self::mentionsGreeting($message)) {
+            return '';
+        }
+        if (
+            !self::asksToChangeGreeting($message)
+            && preg_match('/^\s*(?:what|which|how|show|tell|was|wie|welche\w*|zeig\w*)\b|\?\s*$/iu', $message) === 1
+        ) {
             return '';
         }
         $quoted = self::quotedNames($message);
@@ -3291,6 +3937,13 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         if ($toolName !== 't3cs_usage_analytics_summary') {
             return $arguments;
         }
+        // Spoken period in the editor message wins over a wrong model period (e.g. this_month for "this week").
+        $fromMessage = self::usagePeriodFromMessage($message);
+        if ($fromMessage !== '') {
+            $arguments['period'] = $fromMessage;
+
+            return $arguments;
+        }
         $period = trim((string) ($arguments['period'] ?? ''));
         $normalized = self::usagePeriodAlias($period !== '' ? $period : $message);
         if ($normalized !== '') {
@@ -3300,18 +3953,43 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         return $arguments;
     }
 
-    public static function usagePeriodAlias(string $text): string
+    /**
+     * Period named in free text ("this week", "diesen Monat"), not a bare preset token.
+     */
+    public static function usagePeriodFromMessage(string $message): string
     {
-        $lower = mb_strtolower(trim($text));
-        $compact = preg_replace('/[\s\-]+/', '_', $lower) ?? $lower;
-        if ($compact === 'this_week' || $compact === 'diese_woche'
-            || preg_match('/\bthis\s+week\b|\bdiese\s+woche\b|\bthis_week\b/u', $lower) === 1
-        ) {
+        $lower = mb_strtolower($message);
+        if (preg_match('/\bthis\s+week\b|\bdiese\s+woche\b|\bthis_week\b/u', $lower) === 1) {
             return '7d';
         }
+        if (preg_match('/\blast\s+month\b|\bletzten?\s+monat\b|\blast_month\b/u', $lower) === 1) {
+            return 'last_month';
+        }
+        if (preg_match('/\bthis\s+month\b|\bdiesen?\s+monat\b|\bthis_month\b/u', $lower) === 1) {
+            return 'this_month';
+        }
+        if (preg_match('/\byesterday\b|\bgestern\b/u', $lower) === 1) {
+            return 'yesterday';
+        }
+        if (preg_match('/\btoday\b|\bheute\b/u', $lower) === 1) {
+            return 'today';
+        }
+
+        return '';
+    }
+
+    public static function usagePeriodAlias(string $text): string
+    {
+        $fromMessage = self::usagePeriodFromMessage($text);
+        if ($fromMessage !== '') {
+            return $fromMessage;
+        }
+        $lower = mb_strtolower(trim($text));
+        $compact = preg_replace('/[\s\-]+/', '_', $lower) ?? $lower;
 
         return match ($compact) {
             'today', 'yesterday', '7d', '14d', '30d', 'this_month', 'last_month', 'custom' => $compact,
+            'this_week', 'diese_woche' => '7d',
             default => '',
         };
     }
@@ -3726,7 +4404,9 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
                 $name = mb_strtolower(trim((string) ($source['name'] ?? '')));
                 foreach ($quoted as $quote) {
                     if ($name !== '' && $name === mb_strtolower($quote)) {
+                        // The same quoted name can appear twice (message and request query): one source, one id.
                         $ids[] = (int) $uid;
+                        break;
                     }
                 }
             }
@@ -3759,7 +4439,8 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      */
     private static function quotedNames(string $text): array
     {
-        if (preg_match_all('/[\'"“”]([^\'"“”]{2,})[\'"“”]/u', $text, $matches) < 1) {
+        // A quote inside a word is an apostrophe ("What's", "chatbot's"), not the start or end of a name.
+        if (preg_match_all('/(?<![\p{L}\p{N}])[\'"“”]([^\'"“”]{2,})[\'"“”](?![\p{L}\p{N}])/u', $text, $matches) < 1) {
             return [];
         }
 
@@ -6848,6 +7529,18 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         $body['arguments'] = $arguments;
 
         return $getTool;
+    }
+
+    /**
+     * Only "get" and "update" exist. A missing operation means update; "delete", "" or other text is refused.
+     */
+    public static function isChatbotSettingsOperation(mixed $arguments): bool
+    {
+        if (!is_array($arguments) || !array_key_exists('operation', $arguments)) {
+            return true;
+        }
+
+        return in_array(strtolower(trim((string) $arguments['operation'])), ['get', 'update'], true);
     }
 
     /**

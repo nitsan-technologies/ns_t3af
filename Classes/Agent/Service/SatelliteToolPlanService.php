@@ -145,7 +145,8 @@ final readonly class SatelliteToolPlanService
             }
             $row = [
                 'key' => $key,
-                'value' => $this->formatDisplayValue($key, $value, $pageId),
+                // The card shows what will be saved, but never a password: the real value stays in the stored plan.
+                'value' => AgentSecretMasker::maskValue($key, $this->formatDisplayValue($key, $value, $pageId)),
             ];
             $label = $this->translator->translate('agent.arg.' . $key);
             if ($label !== 'agent.arg.' . $key && $label !== '') {

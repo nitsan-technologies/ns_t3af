@@ -100,9 +100,36 @@ final class ErrorHandlingProxy
             if ($code === 0) {
                 $code = 1790700000;
             }
+            $clientMessage = self::safeClientMessage($e) ?? self::UNEXPECTED_ERROR_MESSAGE;
 
-            throw new ToolCallException(self::errorPayload(self::UNEXPECTED_ERROR_MESSAGE, $code), $code, $e);
+            throw new ToolCallException(self::errorPayload($clientMessage, $code), $code, $e);
         }
+    }
+
+    /**
+     * User-safe FAL / DataHandler messages stay visible; path leaks stay in the log only.
+     */
+    public static function safeClientMessage(\Throwable $exception): ?string
+    {
+        $message = trim($exception->getMessage());
+        if ($message === '') {
+            return null;
+        }
+        if (preg_match('#(?:^|[\\s"\'])(?:/var/|/home/|/tmp/|/Users/|\\\\\\\\|[A-Za-z]:\\\\)#', $message) === 1) {
+            return null;
+        }
+        if (str_contains($message, 'Undefined array key')) {
+            return 'The target page or record was not found.';
+        }
+        if (preg_match(
+            '/already exists|is invalid|not allowed|no permission|not found|outside your file mounts'
+            . '|Not an offline version|Link type|Folder "|File name |does not exist|is used in/i',
+            $message,
+        ) === 1) {
+            return $message;
+        }
+
+        return null;
     }
 
     private static function ensureCodedToolCallException(ToolCallException $exception): ToolCallException

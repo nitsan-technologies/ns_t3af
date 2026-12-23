@@ -75,5 +75,30 @@ final class ExplainCapabilitiesToolTest extends TestCase
         self::assertStringNotContainsString('using the configured AI provider', $payload['summary']);
         self::assertStringNotContainsString('Clear caches', $payload['summary']);
         self::assertStringNotContainsString('backend users', $payload['summary']);
+        self::assertStringContainsString('Training data', $payload['replyGuidance']);
+        self::assertStringContainsString('AI Chatbot', $payload['replyGuidance']);
+    }
+
+    #[Test]
+    public function executeAppendsLockedChatbotLine(): void
+    {
+        $catalog = $this->createMock(AgentActionCatalogInterface::class);
+        $catalog->method('buildCatalog')->willReturn([
+            'executable' => [
+                ['name' => 'content_list', 'editorLabel' => 'List page content', 'severity' => 'read'],
+            ],
+            'locked' => [
+                [
+                    'name' => 't3ac_chatbot_list',
+                    'editorLabel' => 'List chatbots',
+                    'lockReason' => 'Needs another extension or plan.',
+                ],
+            ],
+        ]);
+
+        $payload = json_decode((new ExplainCapabilitiesTool($catalog))->execute('web_layout', 1), true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertStringContainsString('AI Chatbot', $payload['summary']);
+        self::assertStringContainsString('Needs another extension or plan.', $payload['summary']);
     }
 }

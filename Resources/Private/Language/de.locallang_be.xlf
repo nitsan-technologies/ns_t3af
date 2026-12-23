@@ -2457,6 +2457,10 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
                 <source>Hidden</source>
                 <target>Versteckt</target>
             </trans-unit>
+            <trans-unit id="agent.field.disabled">
+                <source>Disabled</source>
+                <target>Deaktiviert</target>
+            </trans-unit>
             <trans-unit id="agent.field.contentType">
                 <source>Content type</source>
                 <target>Inhaltstyp</target>
@@ -2914,16 +2918,28 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
                 <target>Es wurde nichts synchronisiert. Der Sync muss zuerst vorbereitet werden.</target>
             </trans-unit>
             <trans-unit id="agent.sync.requestedOne">
-                <source>Sync was requested for "%1$s".</source>
-                <target>Sync für „%1$s“ wurde angefordert.</target>
+                <source>Sync was requested for "%1$s". The pages are trained on the next scheduler run; until then the bot does not know the new content.</source>
+                <target>Sync für „%1$s“ wurde angefordert. Die Seiten werden beim nächsten Scheduler-Lauf trainiert; bis dahin kennt der Bot die neuen Inhalte nicht.</target>
             </trans-unit>
             <trans-unit id="agent.sync.requestedAll">
-                <source>Sync was requested for all %1$s data sources.</source>
-                <target>Sync für alle %1$s Datenquellen wurde angefordert.</target>
+                <source>Sync was requested for all %1$s data sources. The pages are trained on the next scheduler run; until then the bot does not know the new content.</source>
+                <target>Sync für alle %1$s Datenquellen wurde angefordert. Die Seiten werden beim nächsten Scheduler-Lauf trainiert; bis dahin kennt der Bot die neuen Inhalte nicht.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.operationNotSupported">
+                <source>Only reading or updating the chatbot settings is possible here. Deleting a chatbot or other operations are not supported.</source>
+                <target>Hier können die Chatbot-Einstellungen nur gelesen oder geändert werden. Einen Chatbot zu löschen oder andere Aktionen sind nicht möglich.</target>
             </trans-unit>
             <trans-unit id="agent.sync.ranOne">
                 <source>"%1$s" was synced.</source>
                 <target>„%1$s“ wurde synchronisiert.</target>
+            </trans-unit>
+            <trans-unit id="agent.sync.queuedOne">
+                <source>"%1$s" was queued for training (%2$s pages still Pending). The scheduler must finish before the bot knows the content.</source>
+                <target>"%1$s" wurde fürs Training eingereiht (%2$s Seiten noch Pending). Der Scheduler muss fertig werden, bevor der Bot den Inhalt kennt.</target>
+            </trans-unit>
+            <trans-unit id="agent.sync.queuedAll">
+                <source>All %1$s data sources were queued for training (%2$s pages still Pending). The scheduler must finish before the bot knows the content.</source>
+                <target>Alle %1$s Datenquellen wurden fürs Training eingereiht (%2$s Seiten noch Pending). Der Scheduler muss fertig werden, bevor der Bot den Inhalt kennt.</target>
             </trans-unit>
             <trans-unit id="agent.sync.ranAll">
                 <source>All %1$s data sources were synced.</source>
@@ -2988,6 +3004,10 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
             <trans-unit id="agent.datasource.whichText">
                 <source>What text should this data source contain?</source>
                 <target>Welchen Text soll diese Datenquelle enthalten?</target>
+            </trans-unit>
+            <trans-unit id="agent.datasource.whichPdf">
+                <source>Please send the FAQ PDF as a fileadmin path or an http(s) URL. I will not draft a data source with a placeholder link.</source>
+                <target>Bitte senden Sie die FAQ-PDF als fileadmin-Pfad oder als http(s)-URL. Ich lege keine Datenquelle mit einem Platzhalter-Link an.</target>
             </trans-unit>
             <trans-unit id="agent.datasource.answersOnSource">
                 <source>Those answers belong on the Q&amp;A data source %s. They were not added as a suggested search question.</source>
@@ -3080,6 +3100,10 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
             <trans-unit id="agent.usage.summaryRange">
                 <source>Usage from %1$s to %2$s: %3$s searches, %4$s chatbot messages, %5$s positive and %6$s negative feedback.</source>
                 <target>Nutzung von %1$s bis %2$s: %3$s Suchen, %4$s Chatbot-Nachrichten, %5$s positives und %6$s negatives Feedback.</target>
+            </trans-unit>
+            <trans-unit id="agent.usage.feedbackSplit">
+                <source> Search feedback: %1$s positive, %2$s negative. Chatbot feedback: %3$s positive, %4$s negative.</source>
+                <target> Such-Feedback: %1$s positiv, %2$s negativ. Chatbot-Feedback: %3$s positiv, %4$s negativ.</target>
             </trans-unit>
             <trans-unit id="agent.plan.namedTool">
                 <source>%1$s%2$s.</source>

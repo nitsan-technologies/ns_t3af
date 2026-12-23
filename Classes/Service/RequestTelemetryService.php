@@ -25,6 +25,7 @@ use NITSAN\NsT3AF\Api\CreditsUsage;
 use NITSAN\NsT3AF\Api\EmbeddingResponse;
 use NITSAN\NsT3AF\Api\TtsOptions;
 use NITSAN\NsT3AF\Api\TtsResponse;
+use NITSAN\NsT3AF\Credits\CreditsApiErrorCodes;
 use NITSAN\NsT3AF\Credits\Exception\CreditsApiException;
 use NITSAN\NsT3AF\Credits\Service\CreditsApiErrorMessageResolver;
 use NITSAN\NsT3AF\Domain\Model\Provider;
@@ -485,6 +486,12 @@ final class RequestTelemetryService
 
     private function normalizeErrorCode(\Throwable $error): string
     {
+        for ($current = $error; $current !== null; $current = $current->getPrevious()) {
+            if ($current instanceof CreditsApiException && $current->errorCode !== '') {
+                return $current->errorCode;
+            }
+        }
+
         $code = (int) $error->getCode();
         if ($code !== 0) {
             return (string) $code;
@@ -518,14 +525,22 @@ final class RequestTelemetryService
      */
     private function creditsFailureMessage(\Throwable $error): ?string
     {
-        if (($GLOBALS['LANG'] ?? null) === null) {
-            return null;
-        }
-
         for ($current = $error; $current !== null; $current = $current->getPrevious()) {
-            if ($current instanceof CreditsApiException) {
-                return $this->errorMessages->resolve($current);
+            if (!$current instanceof CreditsApiException) {
+                continue;
             }
+            if ($current->errorCode === CreditsApiErrorCodes::CLIENT_TIMEOUT) {
+                $message = trim($current->getMessage());
+
+                return $message !== '' && $message !== $current->errorCode
+                    ? $message
+                    : 'T3Planet Credits did not answer in time.';
+            }
+            if (($GLOBALS['LANG'] ?? null) === null) {
+                return null;
+            }
+
+            return $this->errorMessages->resolve($current);
         }
 
         return null;

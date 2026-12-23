@@ -196,6 +196,16 @@ final class AgentRunnerPageRequestTest extends TestCase
     }
 
     #[Test]
+    public function googleSeoAskIsNotAPageRename(): void
+    {
+        self::assertTrue(AgentRunner::asksForPageSeoTexts('make this page look better in Google'));
+        self::assertTrue(AgentRunner::asksForPageSeoTexts('Write SEO texts for this page'));
+        self::assertTrue(AgentRunner::asksForPageSeoTexts('improve the Google title'));
+        self::assertFalse(AgentRunner::asksForPageSeoTexts('rename the page to Contact'));
+        self::assertFalse(AgentRunner::asksForPageSeoTexts('change the page title to Services'));
+    }
+
+    #[Test]
     public function massSeoEnableRequestIsRecognised(): void
     {
         self::assertTrue(AgentRunner::isMassSeoEnableRequest('Enable the Mass SEO feature for all pages.'));

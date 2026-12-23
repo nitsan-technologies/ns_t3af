@@ -214,6 +214,19 @@ final class AgentQueueSourceChoiceTest extends TestCase
                 ],
             ]]),
         );
+        self::assertSame(
+            [],
+            AgentToolTurnProcessor::appliedChangesInConversation([[
+                'role' => 'assistant',
+                'content' => 'Saved header.',
+                'meta' => [
+                    'type' => 'inline_draft',
+                    'changeId' => 'chg-1',
+                    'undone' => true,
+                    'draft' => ['applied' => true, 'editorLabel' => 'Changed header to Edited'],
+                ],
+            ]]),
+        );
         self::assertSame(8, AgentToolTurnProcessor::namedSyncDecision(
             'Sync that one now',
             [['uid' => 8, 'name' => 'Asus', 'type' => 'sitemap']],
@@ -396,6 +409,48 @@ final class AgentQueueSourceChoiceTest extends TestCase
         self::assertNull(AgentToolTurnProcessor::qaAnswersCreateRequest('Add these answers to QA RUALL FAQ'));
     }
 
+
+    #[Test]
+    public function proseAnswerForTheBotCreatesAQaSource(): void
+    {
+        $message = 'Customers keep asking about shipping. Please add an answer for the bot: we ship to Germany and Austria within 3 days. Name it QA Real Shipping';
+        $request = AgentToolTurnProcessor::qaAnswersCreateRequest($message);
+        self::assertSame('t3cs_save_datasource', $request['tool'] ?? null);
+        self::assertSame('qa', $request['arguments']['type'] ?? null);
+        self::assertSame('QA Real Shipping', $request['arguments']['name'] ?? null);
+        self::assertSame('chatbot', $request['arguments']['usageType'] ?? null);
+        self::assertStringContainsString('Germany and Austria', (string) ($request['arguments']['qaPairs'] ?? ''));
+        self::assertSame('t3cs_save_datasource', AgentToolTurnProcessor::directToolRequest($message)['tool'] ?? null);
+    }
+
+
+    #[Test]
+    public function knowledgeHealthPinsTrainingSummaryNotSync(): void
+    {
+        $message = "quick check before my meeting: is the chatbot's knowledge up to date, and how many people used the site search this week?";
+        self::assertTrue(AgentToolTurnProcessor::asksAboutKnowledgeHealth($message));
+        self::assertNotSame('t3cs_sync_datasource', AgentToolTurnProcessor::directToolRequest($message)['tool'] ?? null);
+        self::assertSame(
+            't3cs_training_summary',
+            AgentToolTurnProcessor::directToolRequest("is the chatbot's knowledge up to date?")['tool'] ?? null,
+        );
+    }
+
+    #[Test]
+    public function aPdfWithoutAFileAsksInsteadOfDraftingPlaceholders(): void
+    {
+        $adjustment = AgentToolTurnProcessor::datasourceCreateAdjustment(
+            'Please add our FAQ PDF to the bot',
+            [
+                'operation' => 'create',
+                'type' => 'pdf',
+                'pdfUrl' => 'http://your-server.com/path/to/your/faq.pdf',
+                'typeValue' => 'faq_pdf_path',
+            ],
+        );
+        self::assertSame('ask_pdf', $adjustment['action'] ?? null);
+    }
+
     #[Test]
     public function aNamedSourceStaysScopeOne(): void
     {
@@ -562,6 +617,70 @@ final class AgentQueueSourceChoiceTest extends TestCase
     }
 
     #[Test]
+    public function anInactiveSourceInTheListCanBeSyncedByUid(): void
+    {
+        $sources = [
+            ['uid' => 8, 'name' => 'Asus', 'type' => 'sitemap', 'active' => true],
+            ['uid' => 13, 'name' => 'Paused pages', 'type' => 'web_pages', 'active' => false],
+        ];
+
+        $decision = AgentToolTurnProcessor::namedSyncDecision('Sync the data source with uid 13 now.', $sources, 'one', 0);
+        self::assertSame('use', $decision['action']);
+        self::assertSame(13, $decision['dataId']);
+    }
+
+    #[Test]
+    public function sourceLinksAndTrainingSummaryAreNotTheLearnsFromList(): void
+    {
+        $links = 'the AI chatbot on our website should show a maximum of 3 source links under its answers';
+        self::assertFalse(AgentToolTurnProcessor::asksWhatChatbotLearnsFrom($links));
+        self::assertNotSame('t3cs_list_datasources', AgentToolTurnProcessor::directToolRequest($links)['tool'] ?? null);
+
+        $summary = "Show the training summary of the data source 'QA-DEPTH-UI-1797415165'";
+        self::assertFalse(AgentToolTurnProcessor::asksWhatChatbotLearnsFrom($summary));
+        self::assertSame('t3cs_training_summary', AgentToolTurnProcessor::directToolRequest($summary)['tool'] ?? null);
+
+        self::assertTrue(AgentToolTurnProcessor::asksWhatChatbotLearnsFrom('Which sources does the chatbot learn from?'));
+        self::assertTrue(AgentToolTurnProcessor::asksWhatChatbotLearnsFrom('Zeig mir die Datenquellen vom Chatbot'));
+    }
+
+    #[Test]
+    public function onlyGetAndUpdateAreChatbotSettingsOperations(): void
+    {
+        self::assertTrue(AgentToolTurnProcessor::isChatbotSettingsOperation(['chatbotUid' => 1]));
+        self::assertTrue(AgentToolTurnProcessor::isChatbotSettingsOperation(['operation' => 'update']));
+        self::assertTrue(AgentToolTurnProcessor::isChatbotSettingsOperation(['operation' => 'GET']));
+        foreach (['delete', '', "update' OR 1=1--", '<b>update</b>', 'ändern✨'] as $operation) {
+            self::assertFalse(AgentToolTurnProcessor::isChatbotSettingsOperation(['operation' => $operation]), $operation);
+        }
+    }
+
+    #[Test]
+    public function knowledgeAndUsageInOneQuestionAreLeftToTheModel(): void
+    {
+        $both = "quick check before my meeting: is the chatbot's knowledge up to date, and how many people used the site search this week?";
+        self::assertTrue(AgentToolTurnProcessor::alsoAsksForUsageNumbers($both));
+        self::assertNull(AgentToolTurnProcessor::directToolRequest($both));
+
+        $health = "is the chatbot's knowledge up to date?";
+        self::assertSame('t3cs_training_summary', AgentToolTurnProcessor::directToolRequest($health)['tool'] ?? null);
+    }
+
+    #[Test]
+    public function aWelcomeMessageQuestionReadsTheSettings(): void
+    {
+        $question = "What's the chatbot's welcome message?";
+        self::assertSame('', AgentToolTurnProcessor::chatbotGreetingText($question));
+        $plan = AgentToolTurnProcessor::directToolRequest($question);
+        self::assertSame('t3ac_chatbot_settings_get', $plan['tool'] ?? null);
+
+        $tuned = AgentToolTurnProcessor::tuneChatbotArguments('t3ac_chatbot_settings_get', ['chatbotUid' => 0], $question);
+        self::assertArrayNotHasKey('operation', $tuned);
+
+        self::assertSame('Hi there', AgentToolTurnProcessor::chatbotGreetingText("Change the bot's welcome message to 'Hi there'"));
+    }
+
+    #[Test]
     public function aBotRefreshAGreetingAndARenameStayOnTheRightTool(): void
     {
         $sources = [
@@ -695,6 +814,118 @@ final class AgentQueueSourceChoiceTest extends TestCase
             'our boss wants us to use OpenAI GPT-4o instead of Mistral. here is the key: sk-qa-test-1234567890. please set it up',
         ));
         self::assertFalse(AgentToolTurnProcessor::asksToChangeAiProvider('Write SEO with OpenAI'));
+    }
+
+    #[Test]
+    public function aWrongBotAnswerQuestionChecksTrainingNotIdentity(): void
+    {
+        self::assertTrue(AgentToolTurnProcessor::asksAboutWrongChatbotAnswers('Why is the bot answering wrong?'));
+        self::assertSame('t3cs_training_summary', AgentToolTurnProcessor::directToolRequest('Why is the bot answering wrong?')['tool'] ?? null);
+        self::assertFalse(AgentToolTurnProcessor::asksAboutWrongChatbotAnswers('Who are you?'));
+        self::assertNull(AgentToolTurnProcessor::directToolRequest('Who are you?'));
+    }
+
+    #[Test]
+    public function learnFromFailedWhyAndChatbotReadsPickRealTools(): void
+    {
+        $learn = 'what does our chatbot actually learn from? just give me a quick list';
+        self::assertTrue(AgentToolTurnProcessor::asksWhatChatbotLearnsFrom($learn));
+        $learnPlan = AgentToolTurnProcessor::directToolRequest($learn);
+        self::assertSame('t3cs_list_datasources', $learnPlan['tool'] ?? null);
+        self::assertSame(1, (int) ($learnPlan['arguments']['includeInactive'] ?? 0));
+
+        $why = 'show me the pages that failed to learn and why';
+        self::assertTrue(AgentToolTurnProcessor::asksWhyTrainingFailed($why));
+        self::assertSame('t3cs_training_summary', AgentToolTurnProcessor::directToolRequest($why)['tool'] ?? null);
+
+        $sources = [
+            ['uid' => 11, 'name' => 'Maybelline blush types', 'type' => 'web_pages'],
+            ['uid' => 13, 'name' => 'Maybelline engagement', 'type' => 'web_pages'],
+        ];
+        $retry = 'two of our articles failed to load into the bot. please only retry the blush one, leave the engagement one alone';
+        self::assertSame('t3cs_reset_failed_queue_item', AgentToolTurnProcessor::directToolRequest($retry)['tool'] ?? null);
+        self::assertSame(11, AgentToolTurnProcessor::trainingSourceTarget($retry, $sources));
+
+        // "page" + "failed" + "bot" also matches the why matcher; retry must win.
+        $unnamedRetry = 'one page failed to load into the bot, retry it please';
+        self::assertTrue(AgentToolTurnProcessor::asksToRetryFailedTraining($unnamedRetry));
+        self::assertFalse(AgentToolTurnProcessor::asksWhyTrainingFailed($unnamedRetry));
+        self::assertSame('t3cs_reset_failed_queue_item', AgentToolTurnProcessor::directToolRequest($unnamedRetry)['tool'] ?? null);
+
+        $transcript = 'are the chat transcripts emailed to anyone?';
+        self::assertTrue(AgentToolTurnProcessor::asksToReadChatbotSettings($transcript));
+        self::assertSame('t3ac_chatbot_settings_get', AgentToolTurnProcessor::directToolRequest($transcript)['tool'] ?? null);
+
+        $language = 'what language does our chatbot answer in?';
+        self::assertTrue(AgentToolTurnProcessor::asksToReadChatbotSettings($language));
+        self::assertSame('t3ac_chatbot_settings_get', AgentToolTurnProcessor::directToolRequest($language)['tool'] ?? null);
+    }
+
+    #[Test]
+    public function aResetOfAQueueItemIsRecognisedWithoutTheWordFailed(): void
+    {
+        foreach ([
+            "Reset the queue item of 'QA Gap Queue Src' that is currently Processing back to Pending.",
+            "Now reset one Pending item of 'QA Gap Queue Src'.",
+            "Retry the failed items of 'QA Gap Queue Src'",
+        ] as $message) {
+            self::assertTrue(AgentToolTurnProcessor::asksToResetAQueueItem($message), $message);
+        }
+        foreach ([
+            "Translate the queue item of 'Home'",
+            "Show the queue of 'QA Gap Queue Src'",
+            "Rename 'QA Gap Queue Src' to 'Docs'",
+        ] as $message) {
+            self::assertFalse(AgentToolTurnProcessor::asksToResetAQueueItem($message), $message);
+        }
+    }
+
+    #[Test]
+    public function aQuotedSourceNameOwnsTheResetNotAGuessedId(): void
+    {
+        $sources = [
+            ['uid' => 1, 'name' => 'Pages', 'type' => 'sitemap'],
+            ['uid' => 21, 'name' => 'QA Gap Queue Src', 'type' => 'text'],
+        ];
+
+        self::assertSame(21, AgentToolTurnProcessor::quotedSourceTarget("Reset the queue item of 'QA Gap Queue Src'", $sources));
+        self::assertSame(21, AgentToolTurnProcessor::quotedSourceTarget('Reset an item of "qa gap queue src"', $sources));
+        self::assertSame(0, AgentToolTurnProcessor::quotedSourceTarget("Reset an item of 'Unknown'", $sources));
+        self::assertSame(0, AgentToolTurnProcessor::quotedSourceTarget('Reset a queue item', $sources));
+        self::assertSame(0, AgentToolTurnProcessor::quotedSourceTarget("Reset 'Pages'", [...$sources, ['uid' => 2, 'name' => 'Pages', 'type' => 'text']]));
+    }
+
+    #[Test]
+    public function aDescriptionAndAnIntervalInOneRequestKeepBoth(): void
+    {
+        $message = "Change the description of the data source 'QA Deep FAQ' to 'Updated by QA' and set its sync interval to daily.";
+        $card = AgentToolTurnProcessor::directToolRequest($message);
+        self::assertSame('t3cs_save_datasource', $card['tool'] ?? '');
+        self::assertSame('update', $card['arguments']['operation'] ?? '');
+        self::assertSame('Updated by QA', $card['arguments']['description'] ?? '');
+        self::assertSame('daily', $card['arguments']['interval'] ?? '');
+        self::assertArrayNotHasKey('name', $card['arguments'] ?? []);
+
+        // No interval in the request: the card carries none.
+        $plain = AgentToolTurnProcessor::directToolRequest("Set the description of the data source 'QA Deep FAQ' to 'Updated by QA'.");
+        self::assertArrayNotHasKey('interval', $plain['arguments'] ?? []);
+    }
+
+    #[Test]
+    public function theNamedSyncIntervalIsReadOnlyWhenItIsUnambiguous(): void
+    {
+        self::assertSame('daily', AgentToolTurnProcessor::requestedSyncInterval('Set the sync interval of the source to daily'));
+        self::assertSame('hourly', AgentToolTurnProcessor::requestedSyncInterval('Sync the source every hour'));
+        self::assertSame('weekly', AgentToolTurnProcessor::requestedSyncInterval('Make the refresh weekly'));
+        self::assertSame('daily', AgentToolTurnProcessor::requestedSyncInterval('Quelle täglich synchronisieren'));
+        // A word inside a quoted name or description is not a schedule.
+        self::assertSame('', AgentToolTurnProcessor::requestedSyncInterval("Set the description of the data source 'X' to 'Daily news sync'."));
+        // A clock time, a cron, two words, or no sync wording stay with the model.
+        self::assertSame('', AgentToolTurnProcessor::requestedSyncInterval('Sync daily at 2 am'));
+        self::assertSame('', AgentToolTurnProcessor::requestedSyncInterval('Set the schedule to 0 3 * * *'));
+        self::assertSame('', AgentToolTurnProcessor::requestedSyncInterval('Sync daily or weekly'));
+        self::assertSame('', AgentToolTurnProcessor::requestedSyncInterval('Show me the daily report'));
+        self::assertSame('', AgentToolTurnProcessor::requestedSyncInterval('Sync the source now'));
     }
 
     #[Test]
@@ -841,8 +1072,26 @@ final class AgentQueueSourceChoiceTest extends TestCase
                 'How many times was the chatbot used this week?',
             )['period'] ?? '',
         );
+        self::assertSame(
+            '7d',
+            AgentToolTurnProcessor::tuneUsagePeriodArguments(
+                't3cs_usage_analytics_summary',
+                ['period' => 'this_month'],
+                'how is the search doing this week?',
+            )['period'] ?? '',
+        );
         self::assertSame('7d', AgentToolTurnProcessor::usagePeriodAlias('diese Woche'));
         self::assertSame('this_month', AgentToolTurnProcessor::usagePeriodAlias('this_month'));
+        $searchWeek = AgentToolTurnProcessor::directToolRequest('how is the search doing this week?');
+        self::assertSame('t3cs_usage_analytics_summary', $searchWeek['tool'] ?? null);
+        self::assertSame('7d', $searchWeek['arguments']['period'] ?? null);
+        $thumbs = AgentToolTurnProcessor::directToolRequest(
+            'Wie viele Leute haben die Antworten der Suche schlecht bewertet?',
+        );
+        self::assertSame('t3cs_usage_analytics_summary', $thumbs['tool'] ?? null);
+        self::assertFalse(AgentToolTurnProcessor::asksAboutWrongChatbotAnswers(
+            'Wie viele Leute haben die Antworten der Suche schlecht bewertet?',
+        ));
         self::assertSame([], AgentRunner::withoutUnaskedSearchSettingsCards(
             [[
                 'role' => 'assistant',

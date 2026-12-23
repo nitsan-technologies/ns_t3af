@@ -32,6 +32,7 @@ use NITSAN\NsT3AF\Mcp\Contract\McpPlannableToolInterface;
 use NITSAN\NsT3AF\Mcp\Enum\ToolSeverity;
 use NITSAN\NsT3AF\Mcp\Service\DataHandlerService;
 use NITSAN\NsT3AF\Mcp\Service\McpRecordPlanService;
+use NITSAN\NsT3AF\Mcp\Service\McpToolAccessGate;
 use NITSAN\NsT3AF\Mcp\Tool\Result\ToolPlan;
 use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 
@@ -43,6 +44,7 @@ readonly class SchedulerDeleteTool implements McpNonAiToolInterface, McpPlannabl
     public function __construct(
         private DataHandlerService $dataHandlerService,
         private McpRecordPlanService $recordPlanService,
+        private McpToolAccessGate $toolAccessGate,
     ) {}
 
     /**
@@ -66,6 +68,8 @@ readonly class SchedulerDeleteTool implements McpNonAiToolInterface, McpPlannabl
         if (!ExtensionManagementUtility::isLoaded('scheduler')) {
             return json_encode(['error' => 'cms-scheduler extension is not installed'], JSON_THROW_ON_ERROR);
         }
+
+        $this->toolAccessGate->assertMayUseTool('scheduler_delete');
 
         $this->dataHandlerService->deleteRecord(self::TABLE, $uid);
 

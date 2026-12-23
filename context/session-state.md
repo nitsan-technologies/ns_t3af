@@ -2,6 +2,53 @@
 
 *Living work log — update at end of each session. Historical detail from the pre-2026-06-08 monolithic AGENTS.md is preserved below.*
 
+## 2026-12-04 — Chatbot questions are the licence message while the chatbot tools are locked
+
+**Done:** While `t3ac_chatbot_settings_get` is locked (T3AC licence), a question about which chatbots exist ("Which AI chatbots are configured…", "what bots do I have", "list the chatbots", "Welche Chatbots gibt es?") and a change to the chatbot's instructions, look or visibility ("Change the chatbot instructions to…", "Hide the AI chatbot on mobile devices", colour, greeting, language, title) are answered with the licence message, as "Show the AI Chatbot settings" already was. Before, only "chatbot settings / configuration", a rename and a few behaviours (source links, visitor language, "tell the bot") matched, so the rest reached the model, which answered with training data sources, AI Search settings or a made-up menu path. New `AgentToolTurnProcessor::asksAboutChatbotWhileLocked()`, used by `chatbotSettingsNeedLicenceMessage()` (both callers, `AgentRunner::lockedChatbotReply` and `chatbotSettingsDetour`, pass locked = true). A message that names data sources, training, usage or analytics is not matched. A licensed chatbot is unchanged. Tests: `AgentLockedChatbotReplyTest`. QA retest on ai-agent14 with the licence invalid. ClickUp: 14zervyxjnv.
+
+**Last touched:** 2026-12-04
+
+---
+
+## 2026-12-03 — "help" while a create card is open
+
+**Done:** "help" (and hilfe, menu, options, what can you do) after a create card that is still open answers with the capability list. Before, `planCarriedIntoTurn()` carried the card's open step into the short "help" turn, the end-of-turn gate blanked the answer, and `shouldPromptToContinue()` showed "I am not finished yet (… image …)". A help request now carries no plan; a short reply ("yes", "go on"), "help me create a page" and a continuation still carry it, so Apply and Cancel are unchanged. `withoutRepeatedDeclinedDrafts()` no longer forgets a declined create kind when the user message in between is a help request, so Cancel after "help" does not bring back a new "Create Page Content" card. Not changed: the wording of the capability overview (the tool already returns the Training data / AI Search / AI Chatbot lines and the licence lock; whether the model repeats them needs a QA retest). Tests: `AgentHelpWithOpenCardTest`. ClickUp: 14zervyxq6c.
+
+**Last touched:** 2026-12-03
+
+---
+
+## 2026-12-03 — Sync by name, deactivate, rename and paused sources in the AI Agent
+
+**Done:** (1) A quoted source name that is in the text twice (user message plus request query) is one source in `matchingSourceIds`, so "Sync the data source 'X' now" no longer asks "Which data source?" with the same source listed twice. (2) "Deactivate / disable / switch off / turn off the data source …" (and "deaktiviere … Datenquelle") is a usage change in `messageChangesDatasourceUsage`: `directToolRequest` drafts `t3cs_save_datasource` with `activate=0`, and `T3afToolbox` steers a wrong table search to that tool. A sentence that also creates, syncs, refreshes, crawls or schedules is left to the model. A uid in the sentence (`explicitDatasourceUid`: "uid 3", "data id 3", "data source 3") is kept on the card; a source the model already chose is kept when no word names another. The prompt says deactivate is `activate 0`, not a delete. (3) A source that was switched off is saved hidden and is not in the default `t3cs_list_datasources`; the usage, rename and description pins and the "not found" check ask with `includeInactive 1` (ns_t3cs), so a follow-up on it is no longer "Data source N was not found". Sync-by-name and the queue picker still use the default list. (4) Rename by uid or by quoted name keeps that source (`datasourceRenameTarget` ignores only the quote after "to"), and `renamedDatasourceName` is the quote after "to", not the first quote. Needs ns_t3cs with `includeInactive` and a `cache:flush` after pulling. Tests: `AgentDatasourceFollowUpTest`. The model's wording on ai-agent14 needs a QA retest. ClickUp: 14zervyxpzj.
+
+**Last touched:** 2026-12-03
+
+---
+
+## 2026-12-02 — An empty queue list is not "fully synced"
+
+**Done:** The agent prompt (training queue paragraph) says that when `t3cs_list_queue_items` returns no items, the agent says that reply's `message` (the source is not active, or has no trained content yet) and never calls the data source fully synced, up to date or ready. The tool change is in ns_t3cs (`source` and `message` on the queue list). Test: `AgentPromptBuilderTrainingStateTest`. The model's wording still needs a QA retest on the agent. ClickUp: 14zervyxjru.
+
+**Last touched:** 2026-12-02
+
+---
+
+## 2026-12-02 — A rule for "our search" goes to AI Search, not the chatbot
+
+**Done:** Four QA retest items.
+- "Our search should never mention other brands" is the AI Search `instructions` field (`t3as_search_settings`), not `t3ac_chatbot_settings`. The prompt says "our search", "the search", "search box", "search answers" and "AI search" mean AI Search, and tells the model to read the current text first and send it with the new rule added as its own paragraph.
+- `AgentRunner::asksToChangeSearchBehavior()` keeps the `t3as_search_settings` card for such a request (it was dropped before as "unasked"). A message about the bot, chatbot or a data source does not match. `namedSearchSettingFields` keeps `instructions` for a rule or tone and `result_style` for shorter or longer, and nothing else.
+- "Make answers shorter and friendlier" gets one card (resultStyle and instructions); the prompt says not to ask in text whether to proceed.
+- A tool reply "Record modification is not permitted for your backend user group." is repeated and the turn stops: no folder offer, no AI Search settings offer, no other tool.
+- "Which questions do people ask most?" uses `t3cs_usage_analytics_summary` counts only. The prompt says no tool lists the individual questions, points to the Usage Analytics tab, and says not to call the suggested questions list. A tool that lists the most-asked questions does not exist; that is a separate feature.
+- ns_t3as: `CreatePredefinedQuestionTool` implements `McpArgumentCheckInterface`, so an editor is refused before a card (see ns_t3as context).
+- Tests: `AgentRunnerTest` (2 new), new `AgentPromptBuilderSearchRoutingTest`. The model's own choice of tool cannot be tested without a live provider, so QA must retest on the agent. `AgentRunnerTest::plainAnswerBecomesOneReply` needs a booted TYPO3 and errors in a bare PHPUnit run (not caused by this change). ClickUp: 14zervyxjnw.
+
+**Last touched:** 2026-12-02
+
+---
+
 ## 2026-10-30 — PHPStan list and phpdoc mismatches
 
 **Done:** Conversation history, chatbot items, and datasource rows are normalized to a list of maps before list-typed helpers. Confirmation baseline `fields` is built like the chatbot path: iterate unknown `$arguments` through `datasourceColumn()`, append to a list. Do not `foreach` `DATASOURCE_ARGUMENT_COLUMNS` (PHPStan unrolls it into non-list shapes) and do not wrap with `array_values()` (`arrayValues.list`). Misplaced or missing phpdocs (`findExistingUids`, presenter lines, session methods, findTool) are on the methods they describe. Dashboard and queue-source tests pass the declared shapes.

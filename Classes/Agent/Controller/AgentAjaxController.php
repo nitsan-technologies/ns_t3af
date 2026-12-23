@@ -44,6 +44,7 @@ use NITSAN\NsT3AF\Agent\Service\AgentRecordAttachmentResolver;
 use NITSAN\NsT3AF\Agent\Service\AgentRecordLabeler;
 use NITSAN\NsT3AF\Agent\Service\AgentRestoreRequest;
 use NITSAN\NsT3AF\Agent\Service\AgentSchedulerHandoff;
+use NITSAN\NsT3AF\Agent\Service\AgentSecretMasker;
 use NITSAN\NsT3AF\Agent\Service\AgentSessionPresenter;
 use NITSAN\NsT3AF\Agent\Service\AgentSettingsService;
 use NITSAN\NsT3AF\Agent\Service\AgentStarterBuilder;
@@ -1122,12 +1123,8 @@ final class AgentAjaxController
 
         $latest = AgentRestoreRequest::latestAppliedChange($messages);
         if ($latest === null) {
-            return $this->restoreReply(
-                $messages,
-                AgentRestoreRequest::conversationHasChange($messages)
-                    ? $this->undoButtonHint()
-                    : $this->nothingChangedReply(),
-            );
+            // Already-undone history still has changeIds; there is nothing left to undo.
+            return $this->restoreReply($messages, $this->nothingChangedReply());
         }
         if ($latest['undoable'] === false) {
             return $this->restoreReply($messages, $this->cannotUndoReply());
@@ -1177,16 +1174,6 @@ final class AgentAjaxController
             'assistant' => array_slice($messages, -1),
             'all' => $messages,
         ];
-    }
-
-    private function undoButtonHint(): string
-    {
-        $hint = $this->translator->translate('agent.undo.useButton');
-        if ($hint === '' || $hint === 'agent.undo.useButton') {
-            return 'Use the Undo button on the applied change to put the old text back.';
-        }
-
-        return $hint;
     }
 
     private function nothingChangedReply(): string
@@ -1333,14 +1320,14 @@ final class AgentAjaxController
 
         return new JsonResponse([
             'ok' => true,
-            'messages' => $assistantMessages,
+            'messages' => AgentSecretMasker::maskReply($assistantMessages, $allMessages),
             'context' => $this->conversationSession->getContext(),
             'starters' => $this->buildStarters($turn['context']),
             'correlationId' => $correlationId,
             'session' => $this->activeSessionSummary($turn['context'], $user),
             'sessionTitle' => $sessionTitle,
             'credits' => $this->creditsStatus->status(),
-            'userMessage' => $turn['messages'][count($turn['messages']) - 1],
+            'userMessage' => AgentSecretMasker::maskMessages([$turn['messages'][count($turn['messages']) - 1]])[0],
         ]);
     }
 
@@ -1446,14 +1433,14 @@ final class AgentAjaxController
 
                 $this->emitSseEvent('done', [
                     'ok' => true,
-                    'messages' => $assistantMessages,
+                    'messages' => AgentSecretMasker::maskReply($assistantMessages, $allMessages),
                     'context' => $this->conversationSession->getContext(),
                     'starters' => $this->buildStarters($turn['context']),
                     'correlationId' => $correlationId,
                     'session' => $this->activeSessionSummary($turn['context'], $user),
                     'sessionTitle' => $sessionTitle,
                     'credits' => $this->creditsStatus->status(),
-                    'userMessage' => $turn['messages'][count($turn['messages']) - 1],
+                    'userMessage' => AgentSecretMasker::maskMessages([$turn['messages'][count($turn['messages']) - 1]])[0],
                 ]);
             } catch (\Throwable $exception) {
                 $this->emitSseEvent('error', [

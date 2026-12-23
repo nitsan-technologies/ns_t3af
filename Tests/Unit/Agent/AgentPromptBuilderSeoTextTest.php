@@ -59,6 +59,7 @@ final class AgentPromptBuilderSeoTextTest extends TestCase
         $prompt = $builder->buildSystemPrompt(['pageId' => 0]);
 
         self::assertStringContainsString('To make this page look better in Google, or to write SEO texts for this page, call t3ai_generate_all_seo', $prompt);
+        self::assertStringContainsString('Never update pages.title for a Google or SEO request', $prompt);
         self::assertStringContainsString('nothing is written until the editor applies them', $prompt);
         self::assertStringContainsString('Do not add the page to the SEO queue for that request', $prompt);
         self::assertStringContainsString('only for an explicit add, list, or "list for Google" request', $prompt);

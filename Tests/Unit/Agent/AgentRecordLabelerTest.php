@@ -91,6 +91,14 @@ final class AgentRecordLabelerTest extends TestCase
     }
 
     #[Test]
+    public function disabledFieldIsNotCalledEnabled(): void
+    {
+        $labeler = new AgentRecordLabeler($this->createMock(UriBuilder::class), $this->createAgentTranslator());
+
+        self::assertSame('Disabled', $labeler->fieldLabel('sys_redirect', 'disabled'));
+    }
+
+    #[Test]
     public function contentTypeAndHeadingTypeAreNotBothCalledType(): void
     {
         $GLOBALS['TCA']['tt_content'] = [

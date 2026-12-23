@@ -406,6 +406,7 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         if (
             $finalText !== ''
             && !$permissionRefused
+            && !self::isHelpRequest($userMessage)
             && AgentPromptBuilder::hasBlockingRemainingWork($historyMessages, $workPlan, $requestForGate)
         ) {
             $finalText = '';
@@ -446,7 +447,10 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         if ($nlContent === '') {
             if ($permissionRefused) {
                 $nlContent = $this->translator->translate('agent.turn.notAllowed');
-            } elseif (self::shouldPromptToContinue($historyMessages, $workPlan, $requestForGate, $state->executedTools)) {
+            } elseif (
+                !self::isHelpRequest($userMessage)
+                && self::shouldPromptToContinue($historyMessages, $workPlan, $requestForGate, $state->executedTools)
+            ) {
                 $nlContent = $this->translator->translate('agent.turn.stepsStillOpen');
             } else {
                 $nlContent = $this->translator->translate('agent.turn.emptyModelReply');
@@ -813,6 +817,13 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
             if ($key !== null) {
                 return $this->translator->translate($key);
             }
+            if ($creditsException->errorCode === CreditsApiErrorCodes::CLIENT_TIMEOUT) {
+                $timeout = trim($creditsException->getMessage());
+
+                return $timeout !== '' && $timeout !== $creditsException->errorCode
+                    ? $timeout
+                    : $this->translator->translate('agent.turn.timeout');
+            }
 
             return $this->creditsApiErrorMessages->resolve($creditsException);
         }
@@ -984,7 +995,13 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
             if (!is_array($message)) {
                 continue;
             }
-            if (($message['role'] ?? '') === 'user' && ($message['meta']['type'] ?? '') !== 'continuation') {
+            // A new request forgets what was declined before it. "help" is a question, not a new request:
+            // after it, Cancel on the card still means that element is not wanted.
+            if (
+                ($message['role'] ?? '') === 'user'
+                && ($message['meta']['type'] ?? '') !== 'continuation'
+                && !self::isHelpRequest((string) ($message['content'] ?? ''))
+            ) {
                 $declinedCreates = [];
             }
             $draft = $message['meta']['draft'] ?? null;
@@ -1072,6 +1089,9 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         if (preg_match('/t3as_search_settings|enableAiSearch|enable_ai_search|settingsJson/i', $message) === 1) {
             return true;
         }
+        if (self::asksToChangeSearchBehavior($message)) {
+            return true;
+        }
 
         return preg_match(
             '/\b(?:ai[\s-]*search|search settings|sucheinstellung\w*|ki[\s-]*suche)\b'
@@ -1081,6 +1101,30 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
             . '|\br(?:ü|ue)ckg(?:ä|ae)ngig\b'
             . '|\bwidget\b'
             . '|\b(?:primary[\s-]?colou?r|farbe|colou?r)\b/iu',
+            $message,
+        ) === 1;
+    }
+
+    /**
+     * A rule, tone or answer-length request for "our search" ("our search should never mention other brands",
+     * "make the answers in our search shorter and friendlier"). The chatbot, the bot and a data source are
+     * other requests with their own tools, so they never count here.
+     */
+    public static function asksToChangeSearchBehavior(string $message): bool
+    {
+        if (preg_match('/\b(?:chat[\s-]?bots?|bots?|data[\s-]?sources?|datenquelle\w*|sources?)\b/iu', $message) === 1) {
+            return false;
+        }
+        $aboutSearch = preg_match(
+            '/\b(?:(?:our|the|my|this|unsere|die|der)\s+(?:(?:ai|ki)[\s-]*)?(?:search|suche)'
+            . '|search\s+(?:box|answers?|results?|replies|instructions)'
+            . '|answers?\s+(?:in|of|from)\s+(?:our|the)\s+search)\b/iu',
+            $message,
+        ) === 1;
+
+        return $aboutSearch && preg_match(
+            '/\b(?:never|always|must|should|mention|shorter|longer|concise|friendlier|friendly|robotic|tone|polite|formal|casual'
+            . '|k(?:ü|ue)rzer|l(?:ä|ae)nger|freundlicher|niemals|nie|immer)\b/iu',
             $message,
         ) === 1;
     }
@@ -1159,6 +1203,15 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         if (preg_match('/\binstructions?\b|\banweisungen\b/iu', $message) === 1) {
             $fields[] = 'instructions';
         }
+        if (self::asksToChangeSearchBehavior($message)) {
+            // A rule or the tone is the instructions text; shorter or longer answers is the result style.
+            if (preg_match('/\b(?:never|always|mention|friendlier|friendly|robotic|tone|polite|formal|casual|freundlicher|niemals|nie|immer)\b/iu', $message) === 1) {
+                $fields[] = 'instructions';
+            }
+            if (preg_match('/\b(?:shorter|longer|concise|k(?:ü|ue)rzer|l(?:ä|ae)nger)\b/iu', $message) === 1) {
+                $fields[] = 'result_style';
+            }
+        }
         if (preg_match('/\bappearance\b|\berscheinungsbild\b|\b(?:light|dark)\s+(?:mode|appearance|theme)\b/iu', $message) === 1) {
             $fields[] = 'widget_appearance';
         }
@@ -1175,7 +1228,7 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
             $fields[] = 'search_engine';
         }
 
-        return $fields;
+        return array_values(array_unique($fields));
     }
 
     private static function searchFieldName(string $field): string
@@ -2430,6 +2483,42 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
     }
 
     /**
+     * Google / SEO texts for a page — never a pages.title rename.
+     */
+    public static function asksForPageSeoTexts(string $query): bool
+    {
+        $q = mb_strtolower(trim($query));
+        if ($q === '') {
+            return false;
+        }
+
+        // A plain rename without SEO/Google wording is a title update, not SEO.
+        if (
+            self::isPageRenameNotMove($query)
+            && preg_match('/\b(seo|google|meta\s*title|meta\s*desc|suchmaschinen\w*|metadaten|og\s*(?:title|desc)|open\s*graph)\b/u', $q) !== 1
+        ) {
+            return false;
+        }
+
+        return preg_match(
+            '/\b(?:'
+            . 'look\s+better\s+in\s+google'
+            . '|google\s+texts?'
+            . '|seo\s+texts?'
+            . '|seo\s+(?:meta(?:data)?|titles?|descriptions?)'
+            . '|meta\s*(?:titles?|descriptions?|data)'
+            . '|suchmaschinen\w*'
+            . '|metadaten'
+            . '|og\s*(?:title|desc\w*)'
+            . '|open\s*graph'
+            . ')\b/u',
+            $q,
+        ) === 1
+            || preg_match('/\b(?:better|improve|optimiz\w*|optimier\w*).{0,48}\bgoogle\b/u', $q) === 1
+            || preg_match('/\bgoogle\b.{0,48}\b(?:title|beschreibung|description|texts?|meta)\b/u', $q) === 1;
+    }
+
+    /**
      * "Enable the Mass SEO feature for all pages": queue the pages (an explicit page list ignores the Mass SEO flag).
      */
     public static function isMassSeoEnableRequest(string $query): bool
@@ -2641,6 +2730,11 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         if (!$isContinuation && mb_strlen($message) >= self::SHORT_REPLY_CHARS) {
             return [];
         }
+        // "help" is its own question: an open card's step is not work this turn has to finish, so it
+        // must not blank the capability answer or turn it into "I am not finished yet".
+        if (!$isContinuation && self::isHelpRequest($message)) {
+            return [];
+        }
 
         return AgentPlan::latest($historyMessages);
     }
@@ -2726,8 +2820,25 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
     public static function isHelpRequest(string $message): bool
     {
         $plain = self::plainReply($message);
+        if ($plain === '') {
+            return false;
+        }
+        // "help me create a page" is a create request, not a capability overview.
+        if (preg_match('/\b(?:help me|hilf(?:e)? mir)\b.{0,60}\b(?:create|add|make|write|update|delete|erstell|schreib|hinzuf|l(?:ö|oe)sch)/iu', $message) === 1) {
+            return false;
+        }
+        if (in_array($plain, self::englishHelpPhrases(), true) || in_array($plain, self::germanHelpPhrases(), true)) {
+            return true;
+        }
+        // "hi, I'm new here. what can you do?" still means the capability overview.
+        if (preg_match(
+            '/\b(?:what can you do(?: here)?|can you help me|how can you help|was kannst du(?: tun)?|wie kannst du helfen)\s*$/iu',
+            $plain,
+        ) === 1) {
+            return true;
+        }
 
-        return in_array($plain, self::englishHelpPhrases(), true) || in_array($plain, self::germanHelpPhrases(), true);
+        return preg_match('/^(?:help|hilfe|menu|options)(?:\s+bitte)?$/iu', $plain) === 1;
     }
 
     /**
@@ -2735,7 +2846,11 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
      */
     public static function helpReplyLanguageInstruction(string $message): string
     {
-        if (in_array(self::plainReply($message), self::germanHelpPhrases(), true)) {
+        $plain = self::plainReply($message);
+        if (
+            in_array($plain, self::germanHelpPhrases(), true)
+            || preg_match('/\b(?:was kannst du(?: tun)?|wie kannst du helfen|hilfe)\b/iu', $plain) === 1
+        ) {
             return 'For this capability answer only, reply in German and address the editor formally (Sie). This overrides the reply-language rule above.';
         }
 

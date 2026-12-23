@@ -41,10 +41,11 @@ readonly class McpToolLogRepository
      */
     public function insert(array $values): void
     {
-        $now = $GLOBALS['EXEC_TIME'] ?? time();
+        // Wall-clock time: EXEC_TIME is fixed for the whole MCP stdio process and
+        // would stamp every tool call in a session with the same crdate.
         $payload = $values;
         $payload['pid'] = 0;
-        $payload['crdate'] = $now;
+        $payload['crdate'] = time();
 
         $this->connection()->insert(self::TABLE, $payload);
     }
