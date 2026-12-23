@@ -19,6 +19,9 @@ export function formatSuggestionFieldText(tool, fieldKey, text) {
   if (key === 'schemaContent' || toolName === 't3ai_apply_schema_markup') {
     return formatSchemaSuggestionText(value);
   }
+  if (key === 'payload' && ARTICLE_PREVIEW_TOOLS.has(toolName)) {
+    return formatArticleSuggestionText(value);
+  }
   if (toolName !== 't3ai_create_page_structure' || key !== 'structure') {
     return value;
   }
@@ -59,6 +62,99 @@ export function formatSuggestionFieldText(tool, fieldKey, text) {
     return lines.length > 0 ? lines.join('\n') : value;
   } catch {
     return value;
+  }
+}
+
+const ARTICLE_PREVIEW_TOOLS = new Set([
+  't3ai_create_blog_simple',
+  't3ai_create_blog_advanced',
+  't3ai_create_page_simple',
+  't3ai_create_page_advanced',
+]);
+
+/**
+ * Blog and page previews store the article JSON for Apply; show title, intro, and headings.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+function formatArticleSuggestionText(value) {
+  const raw = String(value ?? '');
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return raw;
+    }
+    const title = String(parsed.title ?? '').trim();
+    const sections = Array.isArray(parsed.sections) ? parsed.sections : [];
+    if (title === '' || sections.length === 0) {
+      return raw;
+    }
+    const lines = [title];
+    const intro = String(parsed.intro ?? '').trim();
+    if (intro !== '') {
+      lines.push('', 'Intro', intro);
+    }
+    sections.forEach((section) => {
+      if (!section || typeof section !== 'object') {
+        return;
+      }
+      const heading = String(section.heading ?? '').trim();
+      if (heading !== '') {
+        lines.push('', heading);
+      }
+      const lead = String(section.lead ?? '').trim();
+      if (lead !== '') {
+        lines.push(lead);
+      }
+      (Array.isArray(section.paragraphs) ? section.paragraphs : []).forEach((paragraph) => {
+        const text = String(paragraph ?? '').trim();
+        if (text !== '') {
+          lines.push(text);
+        }
+      });
+      const items = Array.isArray(section.list?.items) ? section.list.items : [];
+      items.forEach((item) => {
+        const text = String(item ?? '').trim();
+        if (text !== '') {
+          lines.push(`- ${text}`);
+        }
+      });
+      const table = section.table && typeof section.table === 'object' ? section.table : null;
+      if (table) {
+        const headers = (Array.isArray(table.headers) ? table.headers : [])
+          .map((header) => String(header ?? '').trim())
+          .filter((header) => header !== '');
+        if (headers.length > 0) {
+          lines.push(headers.join(' | '));
+        }
+        (Array.isArray(table.rows) ? table.rows : []).forEach((row) => {
+          const cells = Array.isArray(row?.cells) ? row.cells : (Array.isArray(row) ? row : []);
+          const text = cells.map((cell) => String(cell ?? '').trim()).filter((cell) => cell !== '').join(' | ');
+          if (text !== '') {
+            lines.push(text);
+          }
+        });
+      }
+    });
+    const sourceLines = [];
+    (Array.isArray(parsed.sources) ? parsed.sources : []).forEach((source) => {
+      if (!source || typeof source !== 'object') {
+        return;
+      }
+      const label = String(source.label ?? '').trim();
+      const url = String(source.url ?? '').trim();
+      const line = [label, url].filter((part) => part !== '').join(' — ');
+      if (line !== '') {
+        sourceLines.push(line);
+      }
+    });
+    if (sourceLines.length > 0) {
+      lines.push('', 'Sources', ...sourceLines);
+    }
+    return lines.join('\n');
+  } catch {
+    return raw;
   }
 }
 

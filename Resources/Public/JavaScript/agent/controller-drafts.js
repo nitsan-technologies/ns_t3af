@@ -1032,7 +1032,15 @@ export const draftMethods = {
         const tool = String(message.meta.tool ?? suggestions.tool ?? '');
         const variants = Array.isArray(suggestions.variants) ? suggestions.variants : [];
         const values = variants[0]?.values && typeof variants[0].values === 'object' ? variants[0].values : {};
-        current = formatSuggestionFieldText(tool, fieldKey, String(values[fieldKey] ?? ''));
+        const raw = String(values[fieldKey] ?? '');
+        // The card shows the article; Custom still edits the JSON Apply needs.
+        const articlePayload = fieldKey === 'payload' && [
+          't3ai_create_blog_simple',
+          't3ai_create_blog_advanced',
+          't3ai_create_page_simple',
+          't3ai_create_page_advanced',
+        ].includes(tool);
+        current = articlePayload ? raw : formatSuggestionFieldText(tool, fieldKey, raw);
         if (textarea instanceof HTMLTextAreaElement && current !== '') {
           textarea.value = current;
         }

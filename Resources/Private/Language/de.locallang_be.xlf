@@ -2073,6 +2073,10 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
                 <source>Your custom outline could not be read, so the drafted page tree was used.</source>
                 <target>Ihre eigene Gliederung konnte nicht gelesen werden, daher wurde der Entwurf der Seitenstruktur verwendet.</target>
             </trans-unit>
+            <trans-unit id="agent.write.articlePreviewUnread">
+                <source>Your custom text could not be read, so the drafted article was used.</source>
+                <target>Ihr eigener Text konnte nicht gelesen werden, daher wurde der Artikelentwurf verwendet.</target>
+            </trans-unit>
             <trans-unit id="agent.write.structureCreatedPages">
                 <source>Created pages:</source>
                 <target>Erstellte Seiten:</target>
