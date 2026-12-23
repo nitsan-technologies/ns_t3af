@@ -1261,6 +1261,16 @@ final readonly class AgentToolResultPresenter
             $parts = [
                 $isActive ? 'active' : 'inactive',
             ];
+            $usageType = strtolower(trim((string) ($row['usageType'] ?? $row['usage_type'] ?? '')));
+            $usageLabel = match ($usageType) {
+                'search' => 'used by search only',
+                'chatbot' => 'used by chatbot only',
+                'both' => 'used by chatbot and search',
+                default => '',
+            };
+            if ($usageLabel !== '') {
+                $parts[] = $usageLabel;
+            }
             $status = trim((string) ($row['status'] ?? ''));
             if ($status !== '') {
                 $parts[] = 'status ' . $status;

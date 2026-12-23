@@ -2318,6 +2318,9 @@ Should I generate new suggestions? Nothing is replaced until you save one.</sour
       <trans-unit id="agent.chatbot.operationNotSupported" resname="agent.chatbot.operationNotSupported">
         <source>Only reading or updating the chatbot settings is possible here. Deleting a chatbot or other operations are not supported.</source>
       </trans-unit>
+      <trans-unit id="agent.search.operationNotSupported" resname="agent.search.operationNotSupported">
+        <source>Only reading or updating AI Search settings is possible here. Operation must be "get" or "update".</source>
+      </trans-unit>
       <trans-unit id="agent.chatbot.answer.greeting" resname="agent.chatbot.answer.greeting">
         <source>The welcome message is: "%1$s".</source>
       </trans-unit>

@@ -272,6 +272,9 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             return $choiceTurn;
         }
 
+        if ($toolName === 't3as_search_settings' && !self::isSearchSettingsOperation($body['arguments'] ?? null)) {
+            return $this->queueNotice($this->translator->translate('agent.search.operationNotSupported'), $correlationId);
+        }
         $searchRead = $this->searchSettingsReadTool($toolName, $body, $catalog);
         if ($searchRead !== null) {
             $tool = $searchRead;
@@ -2797,11 +2800,10 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             ];
         }
 
+        // "Which pages failed and why?" needs t3cs_list_datasources + t3cs_list_queue_items (status Failed)
+        // to show the failed pages and their stored errorMessage; t3cs_training_summary only has counts.
         if (self::asksWhyTrainingFailed($message)) {
-            return [
-                'tool' => 't3cs_training_summary',
-                'arguments' => ['rootPageId' => 0, 'dataId' => 0],
-            ];
+            return null;
         }
 
         if (self::asksAboutUsageAnalytics($message)) {
@@ -7687,6 +7689,19 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         $body['arguments'] = $arguments;
 
         return $getTool;
+    }
+
+    /**
+     * Only exact lowercase "get" and "update" exist for AI Search settings.
+     * "delete", "UPDATE", "" or other text is refused before a card is built.
+     */
+    public static function isSearchSettingsOperation(mixed $arguments): bool
+    {
+        if (!is_array($arguments) || !array_key_exists('operation', $arguments)) {
+            return true;
+        }
+
+        return in_array(trim((string) $arguments['operation']), ['get', 'update'], true);
     }
 
     /**

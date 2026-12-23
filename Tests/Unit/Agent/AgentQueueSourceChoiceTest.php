@@ -836,7 +836,7 @@ final class AgentQueueSourceChoiceTest extends TestCase
 
         $why = 'show me the pages that failed to learn and why';
         self::assertTrue(AgentToolTurnProcessor::asksWhyTrainingFailed($why));
-        self::assertSame('t3cs_training_summary', AgentToolTurnProcessor::directToolRequest($why)['tool'] ?? null);
+        self::assertNull(AgentToolTurnProcessor::directToolRequest($why));
 
         $sources = [
             ['uid' => 11, 'name' => 'Maybelline blush types', 'type' => 'web_pages'],
@@ -1205,5 +1205,16 @@ final class AgentQueueSourceChoiceTest extends TestCase
         self::assertNull(
             AgentToolTurnProcessor::chatbotSettingAnswer('What is the chatbot welcome message and colour?', $details),
         );
+    }
+
+    #[Test]
+    public function onlyLowercaseGetAndUpdateAreSearchSettingsOperations(): void
+    {
+        self::assertTrue(AgentToolTurnProcessor::isSearchSettingsOperation(['operation' => 'get']));
+        self::assertTrue(AgentToolTurnProcessor::isSearchSettingsOperation(['operation' => 'update']));
+        self::assertTrue(AgentToolTurnProcessor::isSearchSettingsOperation(['rootPageId' => 1]));
+        self::assertFalse(AgentToolTurnProcessor::isSearchSettingsOperation(['operation' => 'delete']));
+        self::assertFalse(AgentToolTurnProcessor::isSearchSettingsOperation(['operation' => 'UPDATE']));
+        self::assertFalse(AgentToolTurnProcessor::isSearchSettingsOperation(['operation' => '']));
     }
 }
