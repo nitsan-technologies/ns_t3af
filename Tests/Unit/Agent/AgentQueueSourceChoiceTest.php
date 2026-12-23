@@ -429,7 +429,11 @@ final class AgentQueueSourceChoiceTest extends TestCase
     {
         $message = "quick check before my meeting: is the chatbot's knowledge up to date, and how many people used the site search this week?";
         self::assertTrue(AgentToolTurnProcessor::asksAboutKnowledgeHealth($message));
-        self::assertSame('t3cs_training_summary', AgentToolTurnProcessor::directToolRequest($message)['tool'] ?? null);
+        self::assertNotSame('t3cs_sync_datasource', AgentToolTurnProcessor::directToolRequest($message)['tool'] ?? null);
+        self::assertSame(
+            't3cs_training_summary',
+            AgentToolTurnProcessor::directToolRequest("is the chatbot's knowledge up to date?")['tool'] ?? null,
+        );
     }
 
     #[Test]
@@ -638,6 +642,28 @@ final class AgentQueueSourceChoiceTest extends TestCase
 
         self::assertTrue(AgentToolTurnProcessor::asksWhatChatbotLearnsFrom('Which sources does the chatbot learn from?'));
         self::assertTrue(AgentToolTurnProcessor::asksWhatChatbotLearnsFrom('Zeig mir die Datenquellen vom Chatbot'));
+    }
+
+    #[Test]
+    public function onlyGetAndUpdateAreChatbotSettingsOperations(): void
+    {
+        self::assertTrue(AgentToolTurnProcessor::isChatbotSettingsOperation(['chatbotUid' => 1]));
+        self::assertTrue(AgentToolTurnProcessor::isChatbotSettingsOperation(['operation' => 'update']));
+        self::assertTrue(AgentToolTurnProcessor::isChatbotSettingsOperation(['operation' => 'GET']));
+        foreach (['delete', '', "update' OR 1=1--", '<b>update</b>', 'ändern✨'] as $operation) {
+            self::assertFalse(AgentToolTurnProcessor::isChatbotSettingsOperation(['operation' => $operation]), $operation);
+        }
+    }
+
+    #[Test]
+    public function knowledgeAndUsageInOneQuestionAreLeftToTheModel(): void
+    {
+        $both = "quick check before my meeting: is the chatbot's knowledge up to date, and how many people used the site search this week?";
+        self::assertTrue(AgentToolTurnProcessor::alsoAsksForUsageNumbers($both));
+        self::assertNull(AgentToolTurnProcessor::directToolRequest($both));
+
+        $health = "is the chatbot's knowledge up to date?";
+        self::assertSame('t3cs_training_summary', AgentToolTurnProcessor::directToolRequest($health)['tool'] ?? null);
     }
 
     #[Test]

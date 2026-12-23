@@ -276,6 +276,9 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         if ($searchRead !== null) {
             $tool = $searchRead;
         }
+        if ($toolName === 't3ac_chatbot_settings' && !self::isChatbotSettingsOperation($body['arguments'] ?? null)) {
+            return $this->queueNotice($this->translator->translate('agent.chatbot.operationNotSupported'), $correlationId);
+        }
         $chatbotRead = $this->chatbotSettingsReadTool($toolName, $body, $catalog);
         if ($chatbotRead !== null) {
             $tool = $chatbotRead;
@@ -2679,6 +2682,11 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         }
 
         if (self::asksAboutWrongChatbotAnswers($message) || self::asksAboutKnowledgeHealth($message)) {
+            if (self::alsoAsksForUsageNumbers($message)) {
+                // Training status and usage numbers are two tools; the model answers both.
+                return null;
+            }
+
             return [
                 'tool' => 't3cs_training_summary',
                 'arguments' => ['rootPageId' => 0, 'dataId' => 0],
@@ -2909,6 +2917,20 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
     /**
      * Usage counts, "how is the search doing?", thumbs-down / schlecht bewertet — not settings or training.
      */
+    /**
+     * "…is the knowledge up to date, and how many people used the search this week?" also asks for usage.
+     */
+    public static function alsoAsksForUsageNumbers(string $message): bool
+    {
+        $text = mb_strtolower($message);
+        if (preg_match('/\b(?:usage|statistik|nutzung|analytics)\b/u', $text) === 1) {
+            return true;
+        }
+
+        return preg_match('/\b(?:how many|wie viele|wie oft)\b/u', $text) === 1
+            && preg_match('/\b(?:people|leute|visitors?|besuche?r|searches|used|genutzt|benutzt)\b/u', $text) === 1;
+    }
+
     public static function asksAboutUsageAnalytics(string $message): bool
     {
         $text = mb_strtolower($message);
@@ -7507,6 +7529,18 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         $body['arguments'] = $arguments;
 
         return $getTool;
+    }
+
+    /**
+     * Only "get" and "update" exist. A missing operation means update; "delete", "" or other text is refused.
+     */
+    public static function isChatbotSettingsOperation(mixed $arguments): bool
+    {
+        if (!is_array($arguments) || !array_key_exists('operation', $arguments)) {
+            return true;
+        }
+
+        return in_array(strtolower(trim((string) $arguments['operation'])), ['get', 'update'], true);
     }
 
     /**

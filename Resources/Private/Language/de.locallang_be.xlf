@@ -2918,12 +2918,16 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
                 <target>Es wurde nichts synchronisiert. Der Sync muss zuerst vorbereitet werden.</target>
             </trans-unit>
             <trans-unit id="agent.sync.requestedOne">
-                <source>Sync was requested for "%1$s".</source>
-                <target>Sync für „%1$s“ wurde angefordert.</target>
+                <source>Sync was requested for "%1$s". The pages are trained on the next scheduler run; until then the bot does not know the new content.</source>
+                <target>Sync für „%1$s“ wurde angefordert. Die Seiten werden beim nächsten Scheduler-Lauf trainiert; bis dahin kennt der Bot die neuen Inhalte nicht.</target>
             </trans-unit>
             <trans-unit id="agent.sync.requestedAll">
-                <source>Sync was requested for all %1$s data sources.</source>
-                <target>Sync für alle %1$s Datenquellen wurde angefordert.</target>
+                <source>Sync was requested for all %1$s data sources. The pages are trained on the next scheduler run; until then the bot does not know the new content.</source>
+                <target>Sync für alle %1$s Datenquellen wurde angefordert. Die Seiten werden beim nächsten Scheduler-Lauf trainiert; bis dahin kennt der Bot die neuen Inhalte nicht.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.operationNotSupported">
+                <source>Only reading or updating the chatbot settings is possible here. Deleting a chatbot or other operations are not supported.</source>
+                <target>Hier können die Chatbot-Einstellungen nur gelesen oder geändert werden. Einen Chatbot zu löschen oder andere Aktionen sind nicht möglich.</target>
             </trans-unit>
             <trans-unit id="agent.sync.ranOne">
                 <source>"%1$s" was synced.</source>

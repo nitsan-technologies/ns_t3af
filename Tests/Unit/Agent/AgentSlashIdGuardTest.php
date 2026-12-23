@@ -61,6 +61,24 @@ final class AgentSlashIdGuardTest extends TestCase
         yield 'uid word' => ['uid', 'ten'];
     }
 
+    #[Test]
+    public function refusesALimitThatIsNotANumber(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('That limit is not valid. Use a whole number.');
+        AgentSlashIdGuard::assertValidIds(['dataId' => 2, 'limit' => 'ten']);
+    }
+
+    #[Test]
+    public function keepsNumericLimitsIncludingZeroForClamping(): void
+    {
+        $this->expectNotToPerformAssertions();
+
+        foreach ([5, '5', 0, '0', -1, '-1'] as $limit) {
+            AgentSlashIdGuard::assertValidIds(['dataId' => 2, 'limit' => $limit]);
+        }
+    }
+
     /**
      * @param array<string, mixed> $arguments
      */

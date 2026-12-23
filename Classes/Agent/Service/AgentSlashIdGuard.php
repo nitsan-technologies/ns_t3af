@@ -33,6 +33,8 @@ final class AgentSlashIdGuard
 {
     public const MESSAGE = 'That id is not valid. Use a positive number.';
 
+    public const LIMIT_MESSAGE = 'That limit is not valid. Use a whole number.';
+
     private const ID_PARAM_NAMES = [
         'uid',
         'chatbotUid',
@@ -68,6 +70,11 @@ final class AgentSlashIdGuard
             if (!self::isPositiveWholeNumber($value)) {
                 throw new \InvalidArgumentException(self::MESSAGE);
             }
+        }
+        // 0 and negative limits are clamped to 1 by the tools; only text such as "ten" is refused.
+        $limit = $arguments['limit'] ?? null;
+        if ($limit !== null && $limit !== '' && !is_int($limit) && !(is_string($limit) && preg_match('/^\s*-?\d+\s*$/', $limit) === 1)) {
+            throw new \InvalidArgumentException(self::LIMIT_MESSAGE);
         }
     }
 

@@ -2298,10 +2298,13 @@ Should I generate new suggestions? Nothing is replaced until you save one.</sour
         <source>Nothing was synced. Prepare the sync first.</source>
       </trans-unit>
       <trans-unit id="agent.sync.requestedOne" resname="agent.sync.requestedOne">
-        <source>Sync was requested for "%1$s".</source>
+        <source>Sync was requested for "%1$s". The pages are trained on the next scheduler run; until then the bot does not know the new content.</source>
       </trans-unit>
       <trans-unit id="agent.sync.requestedAll" resname="agent.sync.requestedAll">
-        <source>Sync was requested for all %1$s data sources.</source>
+        <source>Sync was requested for all %1$s data sources. The pages are trained on the next scheduler run; until then the bot does not know the new content.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.operationNotSupported" resname="agent.chatbot.operationNotSupported">
+        <source>Only reading or updating the chatbot settings is possible here. Deleting a chatbot or other operations are not supported.</source>
       </trans-unit>
       <trans-unit id="agent.sync.ranOne" resname="agent.sync.ranOne">
         <source>"%1$s" was synced.</source>

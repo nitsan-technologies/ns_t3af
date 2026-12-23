@@ -375,8 +375,10 @@ final class AgentToolResultPresenterTest extends TestCase
             'message' => 'Sync requested for all sources.',
         ], true);
 
-        self::assertSame('Sync was requested for "Sitemap".', $one['content']);
-        self::assertSame('Sync was requested for all 14 data sources.', $all['content']);
+        self::assertStringStartsWith('Sync was requested for "Sitemap".', $one['content']);
+        self::assertStringStartsWith('Sync was requested for all 14 data sources.', $all['content']);
+        self::assertStringContainsString('next scheduler run', $one['content']);
+        self::assertStringContainsString('does not know the new content', $all['content']);
     }
 
     #[Test]
