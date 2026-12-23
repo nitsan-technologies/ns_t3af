@@ -454,7 +454,7 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         // made multi-element requests look finished after the first apply.
         // The window shows the plan of the last live event; make that the plan saved with the answer, so Progress
         // is the same while the turn runs, when it ends and after a reload.
-        if (is_array($nlMeta['plan'] ?? null) && $nlMeta['plan'] !== []) {
+        if (isset($nlMeta['plan'])) {
             $state->emit('plan', ['steps' => $nlMeta['plan']]);
         }
         $state->addMessage([
