@@ -576,6 +576,10 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         if ($languageTurn !== null) {
             return $languageTurn;
         }
+        $languageTurn = $this->ambiguousLanguageTurn($toolName, $context, trim((string) ($body['userMessage'] ?? '')) . ' ' . $requestQuery, $correlationId);
+        if ($languageTurn !== null) {
+            return $languageTurn;
+        }
         $translateClarify = self::clarifyAmbiguousTranslateContent(
             $toolName,
             $arguments,
@@ -4536,6 +4540,10 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         if ($languageTurn !== null) {
             return $languageTurn;
         }
+        $languageTurn = $this->ambiguousLanguageTurn($toolName, $context, trim((string) ($body['userMessage'] ?? '')) . ' ' . $requestQuery, $correlationId);
+        if ($languageTurn !== null) {
+            return $languageTurn;
+        }
         $parsedGlossaryPair = null;
         if (strtolower($toolName) === 't3ai_glossary_save') {
             $parsedGlossaryPair = GlossaryPairRequest::parse($requestQuery);
@@ -5655,6 +5663,64 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             'role' => 'assistant',
             'content' => $message,
             'meta' => ['type' => 'error', 'tool' => $toolName, 'correlationId' => $correlationId, 'orchestratorPause' => true],
+        ];
+    }
+
+    /**
+     * One spoken language can be several site languages (UK, US, EN). Ask which one.
+     *
+     * @param array<string, mixed> $context
+     * @return array{role: string, content: string, meta: array<string, mixed>}|null
+     */
+    private function ambiguousLanguageTurn(string $toolName, array $context, string $requestQuery, string $correlationId): ?array
+    {
+        $tool = strtolower(trim($toolName));
+        if ($requestQuery === '' || $tool === 't3ai_glossary_save') {
+            return null;
+        }
+        if (!RequestedLanguage::isLanguageTool($toolName) && !RequestedLanguage::isQueueAddRequestForRemoval($toolName, $requestQuery)) {
+            return null;
+        }
+        $siteLanguages = GlossarySaveLanguage::siteLanguages($context);
+        $namedTitles = 0;
+        foreach ($siteLanguages as $language) {
+            if (RequestedLanguage::titleInRequest($requestQuery, (string) ($language['title'] ?? ''))) {
+                ++$namedTitles;
+            }
+        }
+        // "UK and US" already names the targets. Ask only when one language name fits several of them.
+        if ($namedTitles >= 2) {
+            return null;
+        }
+        $selected = RequestedLanguage::selected($requestQuery, $siteLanguages);
+        if (count($selected) < 2) {
+            return null;
+        }
+        $options = [];
+        foreach ($selected as $language) {
+            $title = trim((string) ($language['title'] ?? ''));
+            if ($title !== '') {
+                $options[] = $title;
+            }
+        }
+        if (count($options) < 2) {
+            return null;
+        }
+        $question = $this->translator->translate('agent.language.whichTarget');
+        if ($question === '' || $question === 'agent.language.whichTarget') {
+            $question = 'Which language should I use?';
+        }
+
+        return [
+            'role' => 'assistant',
+            'content' => $question,
+            'meta' => [
+                'type' => 'clarification',
+                'tool' => 'ask_clarification',
+                'options' => $options,
+                'correlationId' => $correlationId,
+                'orchestratorPause' => true,
+            ],
         ];
     }
 

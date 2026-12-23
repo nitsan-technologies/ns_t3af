@@ -180,7 +180,12 @@ final readonly class AgentContextPresenter
             $line = '- Language: ' . ($language !== null ? sprintf('%s [%d]', $language['title'] ?? '', (int) ($language['id'] ?? 0)) : 'default');
             if ($languages !== []) {
                 $line .= ' (site languages: ' . implode(', ', array_map(
-                    static fn(array $l): string => sprintf('%s [%d]', $l['title'] ?? '', (int) ($l['id'] ?? 0)),
+                    static function (array $l): string {
+                        $label = sprintf('%s [%d]', $l['title'] ?? '', (int) ($l['id'] ?? 0));
+                        $locale = trim((string) ($l['locale'] ?? ''));
+
+                        return $locale !== '' ? $label . ' ' . $locale : $label;
+                    },
                     array_filter($languages, 'is_array'),
                 )) . ')';
             }
@@ -346,7 +351,7 @@ final readonly class AgentContextPresenter
     }
 
     /**
-     * @return list<array{id: int, title: string}>
+     * @return list<array{id: int, title: string, locale: string, iso: string, hreflang: string, navigationTitle: string}>
      */
     private function siteLanguages(int $pageId, ?BackendUserAuthentication $user): array
     {
@@ -361,7 +366,15 @@ final readonly class AgentContextPresenter
 
         $languages = [];
         foreach ($site->getAvailableLanguages($user, false, $pageId) as $language) {
-            $languages[] = ['id' => $language->getLanguageId(), 'title' => $language->getTitle()];
+            $locale = $language->getLocale();
+            $languages[] = [
+                'id' => $language->getLanguageId(),
+                'title' => $language->getTitle(),
+                'locale' => (string) $locale,
+                'iso' => $locale->getLanguageCode(),
+                'hreflang' => $language->getHreflang(),
+                'navigationTitle' => $language->getNavigationTitle(),
+            ];
         }
 
         return $languages;
