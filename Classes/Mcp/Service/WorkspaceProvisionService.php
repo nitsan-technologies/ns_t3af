@@ -60,6 +60,10 @@ readonly class WorkspaceProvisionService
 
     public function canUserCreateWorkspaces(BackendUserAuthentication $backendUser): bool
     {
+        if (!AiUniverseUtilityHelper::isExtensionLoaded('workspaces')) {
+            return false;
+        }
+
         if ($backendUser->isAdmin()) {
             return true;
         }

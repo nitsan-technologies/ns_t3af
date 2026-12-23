@@ -996,6 +996,12 @@
       <trans-unit id="agent.entitlement.notPurchasedHint" resname="agent.entitlement.notPurchasedHint">
         <source>Learn more: %1$s</source>
       </trans-unit>
+      <trans-unit id="agent.entitlement.freeUpgradeLead" resname="agent.entitlement.freeUpgradeLead">
+        <source>You are using T3AI Free. Please upgrade to T3AI Premium to use this feature.</source>
+      </trans-unit>
+      <trans-unit id="agent.entitlement.freeUpgradeHint" resname="agent.entitlement.freeUpgradeHint">
+        <source>Upgrade here: %1$s</source>
+      </trans-unit>
       <trans-unit id="agent.scheduler.handoffLabel" resname="agent.scheduler.handoffLabel">
         <source>Open Scheduler &amp; CLI</source>
       </trans-unit>

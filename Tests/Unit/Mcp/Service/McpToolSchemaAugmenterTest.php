@@ -345,13 +345,42 @@ final class McpToolSchemaAugmenterTest extends TestCase
         self::assertSame('Record UID to act on.', $schema['properties']['uid']['description'] ?? '');
     }
 
-    private function createAugmenter(string $mode = McpModeResolver::MODE_CONTEXT): McpToolSchemaAugmenter
+    #[Test]
+    public function augmentOmitsWorkspaceIdWhenWorkspacesExtensionMissing(): void
     {
+        $augmenter = $this->createAugmenter(workspacesLoaded: false);
+
+        $schema = $augmenter->augment([
+            'type' => 'object',
+            'properties' => [
+                'pageId' => ['type' => 'integer'],
+            ],
+        ]);
+
+        self::assertArrayNotHasKey('workspaceId', $schema['properties']);
+        self::assertArrayHasKey('aiProvider', $schema['properties']);
+    }
+
+    #[Test]
+    public function standardParameterDefinitionsOmitWorkspaceIdWhenWorkspacesExtensionMissing(): void
+    {
+        $augmenter = $this->createAugmenter(workspacesLoaded: false);
+
+        $definitions = $augmenter->standardParameterDefinitions();
+
+        self::assertSame(['aiProvider'], array_column($definitions, 'name'));
+    }
+
+    private function createAugmenter(
+        string $mode = McpModeResolver::MODE_CONTEXT,
+        bool $workspacesLoaded = true,
+    ): McpToolSchemaAugmenter {
         $workspaceList = $this->createMock(WorkspaceListService::class);
         $workspaceList->method('list')->willReturn([
             ['uid' => 0, 'title' => 'LIVE'],
             ['uid' => 3, 'title' => 'Draft'],
         ]);
+        $workspaceList->method('isWorkspacesExtensionLoaded')->willReturn($workspacesLoaded);
 
         $providerResolver = $this->createMock(McpConnectedProviderEnumResolver::class);
         $providerResolver->method('resolveEnum')->willReturn(['openai.default', 'gemini.main']);
@@ -364,6 +393,7 @@ final class McpToolSchemaAugmenterTest extends TestCase
             new McpWorkspaceEnumResolver($workspaceList),
             $providerResolver,
             new McpModeResolver($settings, new McpModeOverride()),
+            $workspaceList,
         );
     }
 }

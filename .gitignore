@@ -27,3 +27,6 @@
 .cursor/*
 !.cursor/skills/
 !.cursor/skills/**
+
+# Local commit author (do not commit)
+.cursor/git-author.md

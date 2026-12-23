@@ -19,8 +19,9 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Service;
 
-use Psr\Http\Client\ClientInterface;
-use Psr\Http\Message\RequestFactoryInterface;
+use GuzzleHttp\Psr7\UriResolver;
+use GuzzleHttp\Psr7\Utils;
+use TYPO3\CMS\Core\Http\RequestFactory;
 
 /**
  * Fetches public website HTML and strips it to plain text for brand research.
@@ -33,9 +34,10 @@ final class BrandContextWebsiteFetcher
 {
     private const MAX_CONTENT_CHARS = 12000;
 
+    private const MAX_REDIRECTS = 5;
+
     public function __construct(
-        private readonly ClientInterface $client,
-        private readonly RequestFactoryInterface $requestFactory,
+        private readonly RequestFactory $requestFactory,
         private readonly PublicUrlValidator $publicUrlValidator = new PublicUrlValidator(),
     ) {}
 
@@ -53,45 +55,46 @@ final class BrandContextWebsiteFetcher
             ];
         }
 
-        // SSRF guard (S-01): never fetch URLs resolving to private/reserved IPs.
-        if (!$this->publicUrlValidator->isPublicUrl($normalizedUrl)) {
-            return [
-                'content' => '',
-                'fetched' => false,
-                'notice' => 'The website URL is not publicly reachable. Use a public http:// or https:// URL.',
-            ];
-        }
+        $currentUrl = $normalizedUrl;
+        $response = null;
 
         try {
-            $request = $this->requestFactory->createRequest('GET', $normalizedUrl)
-                ->withHeader('User-Agent', 'AI-Foundation-BrandContext/1.0 (+https://t3planet.de)')
-                ->withHeader('Accept', 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8');
+            for ($hop = 0; $hop <= self::MAX_REDIRECTS; $hop++) {
+                // SSRF guard: re-validate every hop (including redirect targets).
+                if (!$this->publicUrlValidator->isPublicUrl($currentUrl)) {
+                    return [
+                        'content' => '',
+                        'fetched' => false,
+                        'notice' => 'The website URL is not publicly reachable. Use a public http:// or https:// URL.',
+                    ];
+                }
 
-            $response = $this->client->sendRequest($request);
-            if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
-                return [
-                    'content' => '',
-                    'fetched' => false,
-                    'notice' => 'Could not fetch the website. Paste homepage content or fill fields manually.',
-                ];
+                $response = $this->requestFactory->request($currentUrl, 'GET', [
+                    'allow_redirects' => false,
+                    'http_errors' => false,
+                    'headers' => [
+                        'User-Agent' => 'AI-Foundation-BrandContext/1.0 (+https://t3planet.de)',
+                        'Accept' => 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+                    ],
+                ]);
+
+                $status = $response->getStatusCode();
+                if (!in_array($status, [301, 302, 303, 307, 308], true)) {
+                    break;
+                }
+
+                $location = $response->getHeaderLine('Location');
+                if ($location === '') {
+                    return [
+                        'content' => '',
+                        'fetched' => false,
+                        'notice' => 'Could not fetch the website. Paste homepage content or fill fields manually.',
+                    ];
+                }
+
+                $currentUrl = (string) UriResolver::resolve(Utils::uriFor($currentUrl), Utils::uriFor($location));
+                $response = null;
             }
-
-            $html = $response->getBody()->getContents();
-            $text = $this->stripPageContent($html);
-            $text = $this->normalizeWhitespace($text);
-            if ($text === '') {
-                return [
-                    'content' => '',
-                    'fetched' => false,
-                    'notice' => 'The website returned no readable text. Fill fields manually.',
-                ];
-            }
-
-            return [
-                'content' => $this->truncate($text, self::MAX_CONTENT_CHARS),
-                'fetched' => true,
-                'notice' => null,
-            ];
         } catch (\Throwable) {
             return [
                 'content' => '',
@@ -99,6 +102,39 @@ final class BrandContextWebsiteFetcher
                 'notice' => 'Could not fetch the website. Paste homepage content or fill fields manually.',
             ];
         }
+
+        if ($response === null) {
+            return [
+                'content' => '',
+                'fetched' => false,
+                'notice' => 'Could not fetch the website. Paste homepage content or fill fields manually.',
+            ];
+        }
+
+        if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
+            return [
+                'content' => '',
+                'fetched' => false,
+                'notice' => 'Could not fetch the website. Paste homepage content or fill fields manually.',
+            ];
+        }
+
+        $html = $response->getBody()->getContents();
+        $text = $this->stripPageContent($html);
+        $text = $this->normalizeWhitespace($text);
+        if ($text === '') {
+            return [
+                'content' => '',
+                'fetched' => false,
+                'notice' => 'The website returned no readable text. Fill fields manually.',
+            ];
+        }
+
+        return [
+            'content' => $this->truncate($text, self::MAX_CONTENT_CHARS),
+            'fetched' => true,
+            'notice' => null,
+        ];
     }
 
     public function stripPageContent(string $pageContent): string

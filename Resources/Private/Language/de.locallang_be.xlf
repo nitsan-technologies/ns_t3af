@@ -919,6 +919,14 @@
                 <source>Learn more: %1$s</source>
                 <target>Mehr erfahren: %1$s</target>
             </trans-unit>
+            <trans-unit id="agent.entitlement.freeUpgradeLead">
+                <source>You are using T3AI Free. Please upgrade to T3AI Premium to use this feature.</source>
+                <target>Sie verwenden T3AI Free. Bitte upgraden Sie auf T3AI Premium, um diese Funktion zu nutzen.</target>
+            </trans-unit>
+            <trans-unit id="agent.entitlement.freeUpgradeHint">
+                <source>Upgrade here: %1$s</source>
+                <target>Hier upgraden: %1$s</target>
+            </trans-unit>
             <trans-unit id="agent.scheduler.handoffLabel">
                 <source>Schedule this action</source>
                 <target>Diese Aktion planen</target>

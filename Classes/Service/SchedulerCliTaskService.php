@@ -132,6 +132,14 @@ final class SchedulerCliTaskService implements SchedulerCliTaskListInterface
      */
     public function runCommand(string $commandIdentifier, array $arguments = []): array
     {
+        if (!$this->catalog->isSchedulerCliCommand($commandIdentifier)) {
+            return [
+                'ok' => 0,
+                'output' => '',
+                'error' => 'Command is not allowed.',
+            ];
+        }
+
         try {
             $commandRegistry = GeneralUtility::makeInstance(CommandRegistry::class);
             $command = $commandRegistry->getCommandByIdentifier($commandIdentifier);

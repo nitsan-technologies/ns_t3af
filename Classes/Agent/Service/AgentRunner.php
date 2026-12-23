@@ -33,6 +33,7 @@ use NITSAN\NsT3AF\Credits\CreditsApiErrorCodes;
 use NITSAN\NsT3AF\Credits\Exception\CreditsApiException;
 use NITSAN\NsT3AF\Credits\Exception\CreditsContentRemovedException;
 use NITSAN\NsT3AF\Credits\Exception\InsufficientCreditsException;
+use NITSAN\NsT3AF\Credits\Service\CreditsApiErrorMessageResolver;
 use NITSAN\NsT3AF\Mcp\Enum\ToolSeverity;
 use NITSAN\NsT3AF\Mcp\Tool\Agent\AskClarificationTool;
 use Symfony\AI\Agent\Agent;
@@ -84,6 +85,7 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         private PremiumCatalogProvider $premiumCatalog,
         private AgentEntitlementExplanation $entitlementExplanation,
         private AgentProviderTurnErrorPresenter $providerTurnErrorPresenter,
+        private CreditsApiErrorMessageResolver $creditsApiErrorMessages,
         private ?AgentProviderOptions $providerOptions = null,
     ) {}
 
@@ -454,8 +456,9 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         // made multi-element requests look finished after the first apply.
         // The window shows the plan of the last live event; make that the plan saved with the answer, so Progress
         // is the same while the turn runs, when it ends and after a reload.
-        if (isset($nlMeta['plan'])) {
-            $state->emit('plan', ['steps' => $nlMeta['plan']]);
+        $planSteps = $nlMeta['plan'] ?? null;
+        if (is_array($planSteps) && count($planSteps) > 0) {
+            $state->emit('plan', ['steps' => $planSteps]);
         }
         $state->addMessage([
             'role' => 'assistant',
@@ -794,13 +797,14 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
 
     private function creditsErrorMessage(\Throwable $exception, BackendUserAuthentication $user): string
     {
-        if ($exception instanceof InsufficientCreditsException) {
-            return $exception->getMessage() !== '' && $exception->getMessage() !== 'insufficient_credits'
-                ? $exception->getMessage()
-                : $this->translator->translate('agent.turn.orchestratorFailed', [$exception->getMessage()]);
+        $creditsException = self::findCreditsApiException($exception);
+        if ($creditsException instanceof InsufficientCreditsException) {
+            return $creditsException->getMessage() !== '' && $creditsException->getMessage() !== 'insufficient_credits'
+                ? $creditsException->getMessage()
+                : $this->translator->translate('agent.turn.orchestratorFailed', [$creditsException->getMessage()]);
         }
-        if ($exception instanceof CreditsApiException) {
-            $key = match ($exception->errorCode) {
+        if ($creditsException instanceof CreditsApiException) {
+            $key = match ($creditsException->errorCode) {
                 CreditsApiErrorCodes::MODEL_UNKNOWN => 'agent.credits.modelUnknown',
                 CreditsApiErrorCodes::MODEL_NOT_ALLOWED => 'agent.credits.modelNotAllowed',
                 CreditsApiErrorCodes::TOOLS_UNSUPPORTED => 'agent.credits.toolsUnsupported',
@@ -810,6 +814,8 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
             if ($key !== null) {
                 return $this->translator->translate($key);
             }
+
+            return $this->creditsApiErrorMessages->resolve($creditsException);
         }
 
         if (self::looksLikeTimeout($exception)) {
@@ -821,6 +827,17 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         }
 
         return $this->providerTurnErrorPresenter->present($exception, $this->translator, (bool) $user->isAdmin());
+    }
+
+    private static function findCreditsApiException(\Throwable $exception): ?CreditsApiException
+    {
+        for ($current = $exception; $current !== null; $current = $current->getPrevious()) {
+            if ($current instanceof CreditsApiException) {
+                return $current;
+            }
+        }
+
+        return null;
     }
 
     /**

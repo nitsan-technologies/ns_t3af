@@ -73,6 +73,9 @@ abstract class AbstractAiUniverseModuleController
     protected function createModuleView(ServerRequestInterface $request, string $activeTabKey): ModuleTemplate
     {
         $this->pageRenderer->addInlineLanguageLabelFile(self::LOCALLANG_JS);
+        $this->pageRenderer->addInlineLanguageLabelFile(
+            'EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf',
+        );
         $this->pageRenderer->loadJavaScriptModule('@nitsan/nst3af/module-page-context.js');
 
         if ($this->moduleTabUtility->isPersistableTab($activeTabKey)) {

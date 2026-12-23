@@ -7,6 +7,7 @@ import { initPeriodDropdownForms } from './period-filter.js';
 import { navigateInModule, preserveRouteParams } from './module-navigation.js';
 import { mountProviderList } from './provider-drawer.js';
 import { observeBrowserAutocomplete } from './disable-browser-autocomplete.js';
+import { Popover as BsPopover } from 'bootstrap';
 
 const routes = {
   status: 'nst3af_credits_status',
@@ -15,6 +16,8 @@ const routes = {
   claim: 'nst3af_credits_claim',
   requestClaimCode: 'nst3af_credits_request_claim_code',
   refreshToken: 'nst3af_credits_refresh_token',
+  ipLock: 'nst3af_credits_ip_lock',
+  balance: 'nst3af_credits_balance',
   dashboard: 'nst3af_credits_dashboard',
   estimate: 'nst3af_credits_estimate',
 };
@@ -46,6 +49,13 @@ const LL = {
   modalRefreshOk: 'credits.js.modal.refreshOk',
   errorTitleRefresh: 'credits.js.error.title.refresh',
   notificationTokenRefreshed: 'credits.js.notification.tokenRefreshed',
+  errorTitleIpLock: 'credits.js.error.title.ipLock',
+  ipLockEnableTitle: 'provider.mode.credits.ipLock.enableTitle',
+  ipLockEnableBody: 'provider.mode.credits.ipLock.enableBody',
+  ipLockEnableOk: 'provider.mode.credits.ipLock.enableOk',
+  ipLockEnabled: 'provider.mode.credits.ipLock.enabled',
+  ipLockDisabled: 'provider.mode.credits.ipLock.disabled',
+  ipLockBound: 'provider.mode.credits.ipLock.bound',
   contactModalTitle: 'credits.js.contactModal.title',
   contactModalSubtitle: 'credits.js.contactModal.subtitle',
   contactModalName: 'credits.js.contactModal.name',
@@ -113,7 +123,13 @@ async function parseAjaxError(err) {
         const userMessage =
           body.userMessage || body.message || body.error_code || body.error || null;
         if (userMessage) {
-          return { userMessage: String(userMessage), errorCode: body.error_code || body.error || null, httpStatus };
+          return {
+            userMessage: String(userMessage),
+            errorCode: body.error_code || body.error || null,
+            httpStatus,
+            boundIp: typeof body.bound_ip === 'string' ? body.bound_ip : '',
+            ipLockEnforced: body.ip_lock_enforced !== undefined ? Boolean(body.ip_lock_enforced) : undefined,
+          };
         }
       }
     } catch {
@@ -531,7 +547,12 @@ function bindCardSelect(card, onSelect) {
   }
   const radio = card.querySelector('[data-aiu-mode-radio]');
   const handler = (event) => {
-    if (event.target.closest('[data-credits-activate]') || event.target.closest('[data-credits-refresh-token]')) {
+    if (
+      event.target.closest('[data-credits-activate]')
+      || event.target.closest('[data-credits-refresh-token]')
+      || event.target.closest('[data-credits-ip-lock]')
+      || event.target.closest('[data-credits-claim-open]')
+    ) {
       return;
     }
     if (event.target.closest('[data-aiu-mode-radio]')) {
@@ -542,7 +563,12 @@ function bindCardSelect(card, onSelect) {
   };
   card.addEventListener('click', handler);
   card.addEventListener('keydown', (event) => {
-    if (event.target.closest('[data-credits-activate]') || event.target.closest('[data-credits-refresh-token]')) {
+    if (
+      event.target.closest('[data-credits-activate]')
+      || event.target.closest('[data-credits-refresh-token]')
+      || event.target.closest('[data-credits-ip-lock]')
+      || event.target.closest('[data-credits-claim-open]')
+    ) {
       return;
     }
     if (event.target.closest('[data-aiu-mode-radio]')) {
@@ -641,6 +667,17 @@ function applyUiState(root, data) {
   root.dataset.creditMode = creditMode ? '1' : '0';
   if (typeof data.needsContact === 'boolean') {
     root.dataset.creditsNeedsContact = data.needsContact ? '1' : '0';
+  }
+
+  const creditsAccountVisible = creditMode && active;
+  document.querySelectorAll('[data-credits-account]').forEach((el) => {
+    el.classList.toggle('is-hidden', !creditsAccountVisible);
+  });
+  document.querySelectorAll('[data-credits-recommended-badge]').forEach((el) => {
+    el.classList.toggle('is-hidden', creditsAccountVisible);
+  });
+  if (creditsAccountVisible) {
+    refreshIpLockState();
   }
 
   creditsActiveBadge?.classList.toggle('is-hidden', !active);
@@ -749,6 +786,137 @@ function runCreditsRefresh(root) {
 }
 
 let refreshDelegationBound = false;
+let ipLockDelegationBound = false;
+let ipLockSyncing = false;
+
+function isTokenIpMismatchCode(code) {
+  return String(code || '') === 'token_ip_mismatch';
+}
+
+/**
+ * @param {Record<string, unknown>|null|undefined} data
+ */
+function syncIpLockFromBalancePayload(data) {
+  if (!data || typeof data !== 'object') {
+    return;
+  }
+  const code = String(data.error_code || data.error || '');
+  if (data.status === false || code !== '') {
+    if (isTokenIpMismatchCode(code)) {
+      const enforced = data.ip_lock_enforced !== undefined ? Boolean(data.ip_lock_enforced) : true;
+      const boundIp = typeof data.bound_ip === 'string' ? data.bound_ip : '';
+      applyIpLockUi(enforced, boundIp);
+    }
+    return;
+  }
+  applyIpLockUi(Boolean(data.ip_lock_enforced), typeof data.bound_ip === 'string' ? data.bound_ip : '');
+}
+
+/**
+ * @param {unknown} err
+ */
+function syncIpLockFromCreditsError(err) {
+  const parsed =
+    err && typeof err === 'object' && err.creditsError && typeof err.creditsError === 'object'
+      ? err.creditsError
+      : null;
+  if (!parsed || !isTokenIpMismatchCode(parsed.errorCode)) {
+    return;
+  }
+  const enforced = parsed.ipLockEnforced !== undefined ? Boolean(parsed.ipLockEnforced) : true;
+  const boundIp = typeof parsed.boundIp === 'string' ? parsed.boundIp : '';
+  applyIpLockUi(enforced, boundIp);
+}
+
+function applyIpLockUi(enforced, boundIp) {
+  document.querySelectorAll('[data-credits-ip-lock]').forEach((block) => {
+    const toggle = block.querySelector('[data-credits-ip-lock-toggle]');
+    const boundEl = block.querySelector('[data-credits-ip-lock-bound]');
+    if (toggle instanceof HTMLInputElement) {
+      ipLockSyncing = true;
+      toggle.checked = Boolean(enforced);
+      ipLockSyncing = false;
+    }
+    if (boundEl instanceof HTMLElement) {
+      const ip = typeof boundIp === 'string' ? boundIp.trim() : '';
+      if (enforced && ip !== '') {
+        boundEl.textContent = llFormat(LL.ipLockBound, 'Bound to: %s', ip);
+        boundEl.classList.remove('is-hidden');
+      } else {
+        boundEl.textContent = '';
+        boundEl.classList.add('is-hidden');
+      }
+    }
+  });
+}
+
+function refreshIpLockState() {
+  get(routes.balance)
+    .then((data) => {
+      syncIpLockFromBalancePayload(data);
+    })
+    .catch((err) => {
+      syncIpLockFromCreditsError(err);
+    });
+}
+
+function runIpLockToggle(enable) {
+  const doPost = () => {
+    post(routes.ipLock, { enable: enable ? '1' : '0' })
+      .then((data) => {
+        if (data.status === false || data.error || data.error_code) {
+          handleError(
+            new Error(data.userMessage || data.message || data.error_code || data.error),
+            ll(LL.errorTitleIpLock, 'IP lock'),
+          );
+          refreshIpLockState();
+          return;
+        }
+        applyIpLockUi(Boolean(data.ip_lock_enforced), data.bound_ip || '');
+        lastNotificationKey = '';
+        lastNotificationAt = 0;
+        Notification.success(
+          ll(LL.brandT3planet, 'T3Planet Credits'),
+          enable
+            ? ll(LL.ipLockEnabled, 'Credits are locked to this server IP.')
+            : ll(LL.ipLockDisabled, 'IP lock turned off. You can move hosts without rebinding.'),
+        );
+        if (!enable) {
+          // Server-rendered mismatch banners and toolbar balance live on the top document.
+          window.setTimeout(() => {
+            try {
+              if (window.top && window.top !== window && window.top.location) {
+                window.top.location.reload();
+                return;
+              }
+            } catch {
+              // ignore cross-origin
+            }
+            window.location.reload();
+          }, 500);
+        }
+      })
+      .catch((err) => {
+        handleError(err, ll(LL.errorTitleIpLock, 'IP lock'));
+        refreshIpLockState();
+      });
+  };
+
+  if (enable) {
+    confirmSwitch(
+      ll(LL.ipLockEnableTitle, 'Lock credits to this server IP?'),
+      ll(
+        LL.ipLockEnableBody,
+        'API calls from other servers will be rejected until you turn this off. Use only if this host has a stable outbound IP.',
+      ),
+      ll(LL.ipLockEnableOk, 'Enable lock'),
+      doPost,
+    );
+    return;
+  }
+
+  doPost();
+}
 
 function bindRefreshDelegation() {
   if (refreshDelegationBound) {
@@ -767,6 +935,33 @@ function bindRefreshDelegation() {
     event.preventDefault();
     event.stopPropagation();
     runCreditsRefresh(null);
+  });
+}
+
+function bindIpLockDelegation() {
+  if (ipLockDelegationBound) {
+    return;
+  }
+  ipLockDelegationBound = true;
+  document.addEventListener('change', (event) => {
+    if (ipLockSyncing) {
+      return;
+    }
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) {
+      return;
+    }
+    if (!target.matches('[data-credits-ip-lock-toggle]')) {
+      return;
+    }
+    const enable = target.checked;
+    if (enable) {
+      // Confirm modal: revert checkbox until user confirms.
+      ipLockSyncing = true;
+      target.checked = false;
+      ipLockSyncing = false;
+    }
+    runIpLockToggle(enable);
   });
 }
 
@@ -1228,14 +1423,38 @@ function bindActivateDelegation() {
   });
 }
 
+function initFieldHelpLinks(root) {
+  root.querySelectorAll('.help-link').forEach((el) => {
+    if (!(el instanceof HTMLElement)) {
+      return;
+    }
+    BsPopover.getInstance(el)?.dispose();
+    const content = el.getAttribute('data-bs-content') || '';
+    if (content === '') {
+      return;
+    }
+    new BsPopover(el, {
+      container: document.body,
+      placement: 'right',
+      trigger: 'hover focus',
+      html: false,
+      title: '',
+      content,
+      customClass: 'aiu-field-help-popover',
+    });
+  });
+}
+
 function initCreditsMode(root) {
   if (!(root instanceof HTMLElement) || initializedRoots.has(root)) {
     return;
   }
   initializedRoots.add(root);
   observeBrowserAutocomplete(root);
+  initFieldHelpLinks(root);
   bindActivateDelegation();
   bindRefreshDelegation();
+  bindIpLockDelegation();
 
   const creditsFeatureAvailable = isCreditsFeatureAvailable(root);
   const creditsCard = qs(root, '[data-aiu-providers-mode="credits"]');
@@ -1375,6 +1594,7 @@ function reinitDashboardRoot(root) {
   const creditsRoot = root.querySelector('[data-aiu-providers-credits-root]');
   if (creditsRoot instanceof HTMLElement) {
     initCreditsMode(creditsRoot);
+    initFieldHelpLinks(creditsRoot);
   }
   initCharts(root);
   requestAnimationFrame(() => initCreditsHeroProgress(root));
@@ -1394,6 +1614,7 @@ function reinitProvidersRoot(root) {
   const creditsRoot = root.querySelector('[data-aiu-providers-credits-root]');
   if (creditsRoot instanceof HTMLElement) {
     initCreditsMode(creditsRoot);
+    initFieldHelpLinks(creditsRoot);
   }
   requestAnimationFrame(() => initCreditsHeroProgress(root));
 }

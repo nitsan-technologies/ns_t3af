@@ -47,6 +47,8 @@ final class RequestTelemetryServiceFailureMessageTest extends TestCase
                 return match (true) {
                     str_contains($label, 'rate_limited') => 'Wait %s.',
                     str_contains($label, 'concurrency_limit') => 'Too many AI requests are in progress.',
+                    str_contains($label, 'token_ip_mismatch') => 'This server IP does not match your credits lock.',
+                    str_contains($label, 'insufficient_credits') && !str_contains($label, 'topup_hint') => 'Your credits are exhausted.',
                     str_contains($label, 'api_error') => 'Generic API error.',
                     default => '',
                 };
@@ -88,11 +90,18 @@ final class RequestTelemetryServiceFailureMessageTest extends TestCase
         self::assertSame('The AI request failed.', $this->userMessage());
     }
 
-    public function testLogFailureKeepsGenericTextForOtherCreditsCodes(): void
+    public function testLogFailureUsesCreditsApiTextForOtherCodes(): void
     {
         $this->log(new CreditsApiException('insufficient_credits', 402, 'insufficient_credits'));
 
-        self::assertSame('The AI request failed.', $this->userMessage());
+        self::assertSame('Your credits are exhausted.', $this->userMessage());
+    }
+
+    public function testLogFailureUsesTokenIpMismatchText(): void
+    {
+        $this->log(new CreditsApiException('token_ip_mismatch', 403, 'token_ip_mismatch'));
+
+        self::assertSame('This server IP does not match your credits lock.', $this->userMessage());
     }
 
     public function testLogFailureKeepsGenericTextWhenLanguageServiceIsMissing(): void

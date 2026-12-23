@@ -50,4 +50,18 @@ final class SchedulerCliTaskServiceTest extends TestCase
         self::assertSame(0, $result['ok']);
         self::assertNotSame('', $result['error']);
     }
+
+    public function testRunCommandRejectsNonCatalogCommandWithoutInvokingRegistry(): void
+    {
+        $service = new SchedulerCliTaskService(
+            $this->createMock(ConnectionPool::class),
+            new SchedulerCliCommandCatalogService($this->createMock(CommandRegistry::class), ProviderTestStubs::emptyMcpToolsCardRegistry()),
+        );
+
+        $result = $service->runCommand('cache:flush');
+
+        self::assertSame(0, $result['ok']);
+        self::assertSame('Command is not allowed.', $result['error']);
+        self::assertSame('', $result['output']);
+    }
 }

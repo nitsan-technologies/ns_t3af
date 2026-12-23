@@ -22,19 +22,16 @@ namespace NITSAN\NsT3AF\Tests\Unit\Service;
 use NITSAN\NsT3AF\Service\BrandContextWebsiteFetcher;
 use NITSAN\NsT3AF\Service\PublicUrlValidator;
 use PHPUnit\Framework\TestCase;
-use Psr\Http\Client\ClientInterface;
-use Psr\Http\Message\RequestFactoryInterface;
-use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
+use TYPO3\CMS\Core\Http\RequestFactory;
 
 final class BrandContextWebsiteFetcherTest extends TestCase
 {
     public function testStripPageContentRemovesScriptsAndTags(): void
     {
         $fetcher = new BrandContextWebsiteFetcher(
-            $this->createMock(ClientInterface::class),
-            $this->createMock(RequestFactoryInterface::class),
+            $this->createMock(RequestFactory::class),
         );
 
         $html = <<<'HTML'
@@ -54,8 +51,7 @@ HTML;
     public function testFetchTextReturnsNoticeForInvalidUrl(): void
     {
         $fetcher = new BrandContextWebsiteFetcher(
-            $this->createMock(ClientInterface::class),
-            $this->createMock(RequestFactoryInterface::class),
+            $this->createMock(RequestFactory::class),
         );
 
         $result = $fetcher->fetchText('not a valid url %%');
@@ -74,16 +70,10 @@ HTML;
         $response->method('getStatusCode')->willReturn(200);
         $response->method('getBody')->willReturn($stream);
 
-        $request = $this->createMock(RequestInterface::class);
-        $request->method('withHeader')->willReturnSelf();
+        $requestFactory = $this->createMock(RequestFactory::class);
+        $requestFactory->method('request')->willReturn($response);
 
-        $requestFactory = $this->createMock(RequestFactoryInterface::class);
-        $requestFactory->method('createRequest')->willReturn($request);
-
-        $client = $this->createMock(ClientInterface::class);
-        $client->method('sendRequest')->willReturn($response);
-
-        $fetcher = new BrandContextWebsiteFetcher($client, $requestFactory, $this->makeValidator(true));
+        $fetcher = new BrandContextWebsiteFetcher($requestFactory, $this->makeValidator(true));
         $result = $fetcher->fetchText('https://example.com');
 
         self::assertTrue($result['fetched']);
@@ -97,14 +87,35 @@ HTML;
      */
     public function testFetchTextRejectsNonPublicUrlWithoutSendingRequest(): void
     {
-        $client = $this->createMock(ClientInterface::class);
-        $client->expects(self::never())->method('sendRequest');
+        $requestFactory = $this->createMock(RequestFactory::class);
+        $requestFactory->expects(self::never())->method('request');
 
-        $requestFactory = $this->createMock(RequestFactoryInterface::class);
-        $requestFactory->expects(self::never())->method('createRequest');
-
-        $fetcher = new BrandContextWebsiteFetcher($client, $requestFactory, $this->makeValidator(false));
+        $fetcher = new BrandContextWebsiteFetcher($requestFactory, $this->makeValidator(false));
         $result = $fetcher->fetchText('http://169.254.169.254/latest/meta-data/');
+
+        self::assertFalse($result['fetched']);
+        self::assertSame('', $result['content']);
+        self::assertNotNull($result['notice']);
+    }
+
+    public function testFetchTextRevalidatesRedirectTarget(): void
+    {
+        $redirect = $this->createMock(ResponseInterface::class);
+        $redirect->method('getStatusCode')->willReturn(302);
+        $redirect->method('getHeaderLine')->with('Location')->willReturn('http://169.254.169.254/');
+
+        $requestFactory = $this->createMock(RequestFactory::class);
+        $requestFactory->expects(self::once())->method('request')->willReturn($redirect);
+
+        $validator = new class extends PublicUrlValidator {
+            public function isPublicUrl(string $url): bool
+            {
+                return !str_contains($url, '169.254.169.254');
+            }
+        };
+
+        $fetcher = new BrandContextWebsiteFetcher($requestFactory, $validator);
+        $result = $fetcher->fetchText('https://example.com/start');
 
         self::assertFalse($result['fetched']);
         self::assertSame('', $result['content']);
