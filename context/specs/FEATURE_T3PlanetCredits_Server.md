@@ -1,32 +1,65 @@
-> **Agent entry:** `context/features/credits.md` (external server spec)
->
-> **Public note:** This document describes the T3Planet composer/license API (`composer.t3planet.cloud`), not open-source PHP shipped in this repo. Treat host paths, hardening checklists, and leadership revision notes as internal product planning. Do not assume they describe a public server codebase in this GitHub package.
-
-# Feature — T3Planet Credits (Server side, `composer.t3planet.cloud` + `ns_license`)
+# Feature — T3Planet Credits (Server side, `composer.t3planet.cloud` + shared license DB)
 
 Status: **Approved plan — not yet implemented**
-Last updated: **2026-05-18 (b)** — `ns_ai_token` table (comma-separated `license_keys`), account keyed by `token`; admin TYPO3 ext in `packages/` (not on composer host).
+Last updated: **2026-05-18 (c)** — doc consistency pass: canonical model, router/Pabbly/Phase A fixes, `ns_aiuniverse` vs `ns_license`, operational notes.
 Owner: T3Planet platform team
-Target host: `composer.t3planet.cloud` (existing license/composer API server)
-Pair: [`FEATURE_T3PlanetCredits_Client.md`](FEATURE_T3PlanetCredits_Client.md) — client-side spec living inside `ns_t3af`.
+Target host: `composer.t3planet.cloud` (existing license/composer API server — deploy hostname may also be `composer3.t3planet.cloud`; same design — confirm in deploy runbook)
+Pair: [`FEATURE_T3PlanetCredits_Client.md`](FEATURE_T3PlanetCredits_Client.md) — client-side spec living inside `ns_aiuniverse`.
 Supersedes earlier `ns_t3p_credits` standalone-TYPO3 design — the credits API is now layered onto the existing license server, not a new TYPO3 install.
+
+---
+
+## Canonical model (implement this)
+
+**Only [Revision 2026-05-18 (b)](#revision-2026-05-18-b--ns_ai_token--admin-ext-outside-composer-host) plus this section** defines schema and behaviour. Earlier text under [§Revision 2026-05-15](#revision-2026-05-15-post-leadership--token-based-auth-simpler-server) is **historical context** — do not implement `token` on `ns_product_license`, single-field `license_key` Token body only, `pool_owner_license_key`, or pre-flight keyed by `ns_product_license.token`.
+
+| Layer | Responsibility |
+|---|---|
+| Bearer identity | **`ns_ai_token.token`** + comma-separated **`ns_ai_token.license_keys`** |
+| Credit balance | **`ns_ai_account`** — PK = **`token`** |
+| License validation | **`ns_product_license`** only (no credits `token` column) |
+| Customer UX / HTTP client | **`ns_aiuniverse`** (Credits mode). **`ns_license`** stays the customer license connector; **v1 billing calls are not added to ns_license**. |
+| Public API host | Plain PHP **`composer/API/AI/*.php`**. No TYPO3 runtime. |
+| Back office | TYPO3 ext **`packages/<server-ai-ext>/`** — **same MySQL DSN** as the API |
+
+**Phase A precondition (prod DB):**
+
+```sql
+SELECT license_key, COUNT(*) AS c FROM ns_product_license GROUP BY license_key HAVING c > 1;
+```
+
+Must return **no rows** before applying `ALTER … ADD UNIQUE KEY uk_license_key (license_key)`.
+
+---
+
+## Revision 2026-12-08 — optional IP lock (default off)
+
+**Auth:** `AiTokenAuth` enforces `token_ip_mismatch` only when `ns_ai_account.ip_lock_enforced = 1`. Default `0` — staging→live / host moves keep the same Bearer without SQL rebind.
+
+**Mint abuse (unchanged + email):** IP trial mint still uses `AiTrialIpGuard::ipHasConsumedTrial`; also `emailHasConsumedTrial` on contact email so a new IP cannot mint a second free trial with the same address.
+
+**API:** `POST /API/AI/SetIpLock` body `{ "enable": true|false }` — enable rebinds `bound_ip` to observed egress IP and sets the flag; disable clears the flag (keeps `bound_ip`). `Balance` returns `ip_lock_enforced`, `bound_ip`, `declared_ip`.
+
+**Migration:** `composer/API/migrations/ns_ai_account_ip_lock_enforced.sql`.
 
 ---
 
 ## Revision 2026-05-15 (post-leadership) — token-based auth, simpler server
 
-Leadership ask: drop HMAC envelope complexity. Single opaque **token** per license = the only verifier. Credit pool shared across **all AI child extensions** on an install (`ns_t3af`, `ns_t3ai`, `ns_t3cs`, future AI ext) via the ns_t3af decorator path.
+> **Historical / superseded —** see Canonical model and Revision 2026-05-18 (b).
+
+Leadership ask: drop HMAC envelope complexity. Single opaque **token** per license = the only verifier. Credit pool shared across **all AI child extensions** on an install (`ns_aiuniverse`, `ns_t3ai`, `ns_t3cs`, future AI ext) via the ns_aiuniverse decorator path.
 
 **What changes (overrides original sections below):**
 
 1. **Identity = `token` column on `ns_product_license`.** Generated server-side at license purchase (any AI extension key triggers it). Replaces `ns_ai_install_secret` table + `signing_secret` flow.
    - SQL: `ALTER TABLE ns_product_license ADD COLUMN token VARCHAR(64) NOT NULL DEFAULT '' AFTER license_key, ADD UNIQUE KEY uk_token (token);`
-   - Backfill migration: `UPDATE ns_product_license SET token = SHA2(CONCAT(license_key, uid, RAND()), 256) WHERE token = '' AND extension_key IN ('ns_t3af','ns_t3ai','ns_t3cs','ai_suite');` (use `random_bytes(32)` per row via migration script — NOT `RAND()` in prod).
+   - Backfill migration: `UPDATE ns_product_license SET token = SHA2(CONCAT(license_key, uid, RAND()), 256) WHERE token = '' AND extension_key IN ('ns_aiuniverse','ns_t3ai','ns_t3cs','ai_suite');` (use `random_bytes(32)` per row via migration script — NOT `RAND()` in prod).
    - Generation point: `NewOrderCreateLicense.php` + `CreateLicenseAfterOtp.php` — after license insert, if `extension_key` matches AI list AND `token=''`, write `bin2hex(random_bytes(32))`.
 
 2. **Auth on every AI call = `Authorization: Bearer <token>`.** No HMAC, no timestamp, no nonce, no signing secret, no rotation. TLS-only.
    - Replaces FEATURE §1.5 + §4.1 envelope + §2 HMAC row + §9 HMAC/clock/replay rows.
-   - Replay: still keep `ns_ai_credit_log.request_uuid UNIQUE` (24h idempotent replay = cached response). Not for security — for client retry safety.
+   - Replay: keep **`ns_ai_request.request_uuid` UNIQUE** — product intent is cached replay for retries (TTL / retention rules in §1.6). Not a substitute for Bearer secrecy.
 
 3. **Drop:** `ns_ai_install_secret` table, `/AI/Register.php`, `/AI/RotateSecret.php`, `AiSignatureVerifier.php`, `AiNonceService.php`. Drop `ns_ai_rate_limit` if leadership wants minimum surface (recommended keep — defends against stolen token). Default: keep rate limit table, rest goes.
 
@@ -36,7 +69,7 @@ Leadership ask: drop HMAC envelope complexity. Single opaque **token** per licen
    - Returns `{ token }` from `ns_product_license.token` if set; else generates one, persists, returns. Idempotent.
    - Auth: this endpoint accepts `license_key` directly (token doesn't exist yet on the client) — same trust level as legacy license endpoints (license_key + domain match).
 
-5. **Pool sharing across AI child extensions.** Pool keyed by `license_key` (resolved from Bearer `token`). Customer owning multiple AI ext licenses → multiple tokens → multiple pools by default. For shared pool across multiple licenses, set `ns_ai_account.pool_owner_license_key` on secondary licenses (replaces `ns_ai_pool_alias` table). Single-install case: one selected license + token → all child extensions hitting ns_t3af share that one pool naturally.
+5. **Pool sharing across AI child extensions.** Pool keyed by `license_key` (resolved from Bearer `token`). Customer owning multiple AI ext licenses → multiple tokens → multiple pools by default. For shared pool across multiple licenses, set `ns_ai_account.pool_owner_license_key` on secondary licenses (replaces `ns_ai_pool_alias` table). Single-install case: one selected license + token → all child extensions hitting ns_aiuniverse share that one pool naturally.
 
 6. **Tier 0 hardening retained (minus HMAC bits):** `DomainMatcher`, prepared statements, transactions, idempotency, rate limit, `license_key UNIQUE`, `random_bytes` for token gen, no silent self-activation. Domain check still mandatory on every call (token alone is not enough — token bound to license, license bound to domain).
 
@@ -51,7 +84,7 @@ Leadership ask: drop HMAC envelope complexity. Single opaque **token** per licen
 | POST | `/API/AI/Products.php` | Product catalog. Bearer token. 1h ETag. |
 | POST | `/API/AI/PurchaseHistory.php` | Paginated history for token's license. Bearer token. |
 | POST | `/API/AI/CurrentPlan.php` | Plan card snapshot. Bearer token. 60s ETag. |
-| POST | `/API/AI/Charge.php` | Hot path. Bearer token + `{domain, request_uuid, feature_key, prompt,...}`. |
+| POST | `/API/AI/Charge.php` | Hot path. Bearer token + `{domain, request_uuid, feature_key, prompt, ...}`. |
 | POST | `/API/AI/Stream.php` | SSE. Bearer token. |
 | POST | `/API/AI/Abort.php` | Stream cancel finalize. Bearer token. |
 | POST | `/API/AI/Embed.php` | Embeddings. Bearer token. |
@@ -74,7 +107,7 @@ Leadership ask: drop HMAC envelope complexity. Single opaque **token** per licen
 
 - 6. Tampered Authorization header → `token_invalid` 401.
 - 7. Token issued for license A used from domain not in A's CSVs → `domain_mismatch` 403.
-- 8. Token revoked server-side (admin sets `token=''` on license row) → next call `token_invalid` until client re-fetches via `/AI/Token.php`.
+- 8. Token revoked server-side (admin sets **`ns_ai_token.status != 'active'`** or rotates token) → next call **`token_invalid`** until client calls **`POST /API/AI/Token.php`** again (`ns_product_license` has no Bearer column).
 - New: Stolen token replay from different IP — still validates (token alone is the bearer). Rate limit + domain match are the only soft defences. Document this trust model in Privacy/Security doc.
 
 **Trade-offs (leadership noted):**
@@ -91,16 +124,16 @@ Leadership ask: drop HMAC envelope complexity. Single opaque **token** per licen
 
 1. **Dedicated `ns_ai_token` table** — do **not** add `token` to `ns_product_license`.
    - `token` VARCHAR(64) PRIMARY KEY — Bearer secret (`bin2hex(random_bytes(32))`).
-   - `license_keys` TEXT — **comma-separated** list of `ns_product_license.license_key` values bound to this pool (one install / shared AI-universe pool across `ns_t3af`, `ns_t3ai`, `ns_t3cs`, `ai_suite`, …).
+   - `license_keys` TEXT — **comma-separated** list of `ns_product_license.license_key` values bound to this pool (one install / shared AI-universe pool across `ns_aiuniverse`, `ns_t3ai`, `ns_t3cs`, `ai_suite`, …).
    - Example: `license_keys = 'KEY-UNIVERSE,KEY-T3AI,KEY-SUITE'`.
 
 2. **`ns_ai_account` primary key = `token`** (not `license_key`). One balance row per Bearer token. Drop `pool_owner_license_key` — multi-license sharing is expressed in `ns_ai_token.license_keys`, not a separate alias table.
 
 3. **`POST /API/AI/Token.php`** (no Bearer):
-   - Body: `{ "license_keys": "key1,key2,key3", "domain": "example.com" }` — `license_keys` = **active keys from customer setup** (comma-separated, same format as stored).
-   - Server splits both sides on `,`, trims whitespace, finds a row in `ns_ai_token` where **at least one** requested key appears in `license_keys`.
+   - Body: `{ "license_keys": "key1,key2,key3", "domain": "example.com" }` — `license_keys` = **active keys from customer setup** (comma-separated, normalized per §1.5 before persist).
+   - Server splits both sides on `,`, trims whitespace, finds a row in `ns_ai_token` where **at least one** requested key appears in **`license_keys`**.
    - If found: validate `domain` against `ns_product_license` for **any** linked, non-expired license key → return `{ "token": "..." }`.
-   - If not found: validate each requested key exists in `ns_product_license` + domain match on at least one → `INSERT ns_ai_token` + `INSERT ns_ai_account` → return new token (idempotent if same key set retried).
+   - If not found: validate each requested key exists in `ns_product_license` + domain match on at least one → `INSERT ns_ai_token` + `INSERT ns_ai_account` → return new token (idempotent repeat with **same canonical key set + domain policy** yields same **`token`**).
 
 4. **Bearer pre-flight** (all other endpoints):
    - `SELECT * FROM ns_ai_token WHERE token = ? AND status = 'active'`.
@@ -113,62 +146,78 @@ Leadership ask: drop HMAC envelope complexity. Single opaque **token** per licen
 
 ## 0. Goals
 
-1. Add **AI credit billing endpoints** under existing `composer.t3planet.cloud/API/AI/*` alongside the license API.
-2. Re-use `ns_product_license` as the identity layer — **license_key IS the install identity**. No separate registration flow; if customer owns a license, they can authenticate.
+1. Add **AI credit billing endpoints** under **`composer/API/AI/*`** (same deploy family as **`composer.t3planet.cloud`** / **`composer3.t3planet.cloud`**) alongside the existing license API.
+2. **`ns_ai_token` + `ns_product_license`** — customers prove ownership with comma-separated **`license_keys` + `domain`** once (`Token.php`); afterward **`Bearer` + `domain`** drives every billed call (see Canonical model).
 3. Server holds AI provider keys (OpenAI, Anthropic, Gemini, …), runs upstream calls (proxy mode), debits credits atomically, returns AI response.
-4. Feature-based pricing (port `CreditCostEnumeration` style from `autodudes/ai-suite`): 1 SEO suggestion = 5 credits, 1 image generation = 50 credits, etc. Admin-editable.
-5. Pabbly purchase flow tops up credits per license_key.
-6. Hardening tier 0 mandatory **before** AI endpoints go live (no money endpoints on current substring-domain + raw-mysqli auth model).
+4. Feature-based pricing (port `CreditCostEnumeration` pattern from **`autodudes/ai-suite`**): duplicate seed values into **`composer/API/AI/schema.sql`** or a TYPO3 admin seed migration — **do not** require `packages/ai-suite` at runtime on the composer host.
+5. Pabbly purchase flow resolves **`license_key`** from webhook metadata or configured fallbacks → finds or creates **`ns_ai_token`** / **`ns_ai_account`** (**token** keyed) → tops up **`ns_ai_account`**.
+6. Hardening tier 0 mandatory **before** AI endpoints go live (no money endpoints on current substring-domain + raw-mysqli legacy paths unchanged for non-AI callers).
 
 ---
 
 ## 1. Topology
 
 ```text
-Customer TYPO3 (ns_t3af, credits mode ON)
-   │ HTTPS Authorization: Bearer <token>
+Customer TYPO3 (ns_aiuniverse, credits mode ON)
+   │ HTTPS  Authorization: Bearer <token>
    ▼
-composer.t3planet.cloud (plain PHP only — no TYPO3)
-   ├─ composer/API/ (existing license endpoints, untouched)
-   └─ composer/API/AI/ (NEW credit endpoints)
+composer.t3planet.cloud          (plain PHP only — no TYPO3)
+   ├─ composer/API/              (existing license endpoints, untouched)
+   └─ composer/API/AI/           (NEW credit endpoints)
 
-packages/<server-ai-ext>/ (separate TYPO3 install — e.g. T3Planet internal host)
+packages/<server-ai-ext>/        (separate TYPO3 install — e.g. T3Planet internal host)
    ├─ BE: AI Tokens / Features / Products / Usage / Dashboard
    └─ TCA on ns_ai_token, ns_ai_feature_cost, ns_ai_product (+ same MySQL as API)
 
-composer/API/Database/ (on composer host)
-   │ ├─ LicenseRepository.php (existing, unchanged)
-   │ ├─ AiAccountRepository.php (NEW — balances + rate limits)
-   │ ├─ AiRequestRepository.php (NEW — per-call log + idempotency)
-   │ ├─ AiTransactionRepository.php (NEW — purchases, debits, refunds)
-   │ ├─ AiFeatureCostRepository.php (NEW)
-   │ └─ AiProductRepository.php (NEW)
+composer/API/Database/           (on composer host)
+   │     ├─ LicenseRepository.php         (existing, unchanged)
+   │     ├─ AiTokenRepository.php          (NEW — ns_ai_token CRUD + lookups)
+   │     ├─ AiAccountRepository.php       (NEW — balances + rate limits)
+   │     ├─ AiRequestRepository.php       (NEW — per-call log + idempotency)
+   │     ├─ AiTransactionRepository.php   (NEW — purchases, debits, refunds)
+   │     ├─ AiFeatureCostRepository.php   (NEW)
+   │     └─ AiProductRepository.php       (NEW)
    ├─ composer/API/Services/
-   │ ├─ AiCreditService.php (NEW, debit logic)
-   │ ├─ AiCostCalculator.php (NEW, reads ns_ai_feature_cost)
-   │ ├─ AiTokenRepository.php (NEW)
-   │ ├─ AiTokenAuth.php (NEW, Bearer → ns_ai_token + license CSV)
-   │ └─ AiErrorCodes.php (NEW)
+   │     ├─ AiCreditService.php           (NEW, debit logic)
+   │     ├─ AiCostCalculator.php          (NEW, reads ns_ai_feature_cost)
+   │     ├─ AiTokenAuth.php              (NEW, Bearer → ns_ai_token + license CSV)
+   │     └─ AiErrorCodes.php              (NEW)
    ├─ composer/API/Utils/
-   │ ├─ DomainMatcher.php
-   │ └─ AiProviderRouter.php
-   └─ composer/API/Provider/ (outbound AI clients)
+   │     ├─ DomainMatcher.php
+   │     └─ AiProviderRouter.php
+   └─ composer/API/Provider/              (outbound AI clients)
 ```
 
 Plain PHP + raw mysqli on `composer.t3planet.cloud`. TYPO3 admin extension in **`packages/<server-ai-ext>/`** connects to the **same database** (not deployed to customer TYPO3 sites).
 
 ---
 
-## 1.5 Identity model (ns_license bridge)
+## 1.5 Identity model (`ns_product_license` + `ns_ai_token`)
+
+Credits traffic does **not** flow through TYPO3 **`ns_license`** on customer sites — that extension keeps handling classic license activation. **`ns_aiuniverse`** (client FEATURE) calls these plain-PHP endpoints; both layers ultimately trust `ns_product_license` rows validated by **`DomainMatcher`**.
 
 | Field on the wire | Source on server |
 |---|---|
-| `Authorization: Bearer <token>` | `ns_ai_token.token` (PRIMARY KEY) |
-| `license_keys` (Token.php body only) | Comma-separated keys from customer setup; matched against `ns_ai_token.license_keys` |
-| `domain` (JSON body) | `DomainMatcher` against **any** linked row in `ns_product_license` for keys on the token |
-| `request_uuid` (JSON body) | client UUIDv4 — `ns_ai_request.request_uuid` UNIQUE for 24h idempotent replay |
+| `Authorization: Bearer <token>` | `ns_ai_token.token` (PRIMARY KEY, `status = 'active'`) |
+| `license_keys` (Token.php body only) | Keys from customer install; matched against **`ns_ai_token.license_keys`** (CSV) via helper (never `FIND_IN_SET` in SQL) |
+| `domain` (JSON body) | Normalized hostname / allowed label set — `DomainMatcher` against **any** linked **`ns_product_license`** row |
+| `request_uuid` (JSON body where required) | Client UUID — **`ns_ai_request.request_uuid`** UNIQUE (see §1.6 idempotency policy) |
 
-`POST /API/AI/Token.php` is the **only** endpoint without Bearer (accepts `license_keys` + `domain`). All other AI endpoints require Bearer token.
+`POST /API/AI/Token.php` is the **only** AI endpoint **without Bearer** (`license_keys` + `domain`). All other **`/API/AI/*`** endpoints require **`Authorization`**.
+
+### Token.php canonical key set idempotency
+
+Before lookup or **`INSERT`**:
+
+1. Split `license_keys` on `,`, **trim**, drop empties.
+2. **Sort lexicographically** and **deduplicate**.
+3. Rebuild **`license_keys` string for storage as** `sortedKey1,sortedKey2,...` (**no stray spaces**) so repeat calls produce the **same DB row**.
+
+“Same install” ⇒ same normalized key multiset. Intersection semantics for **finding** an existing row remain “**any overlap**”; **creating** rows must use canonical storage to avoid duplicates.
+
+### Multi-license pooled token — collision caution
+
+Intersect-on-any-key means a mis-pasted unrelated key might attach to whichever token row first matches. Mitigate operationally (**admin verifies `license_keys` CSV**) and optionally log suspicious overlaps for review.
 
 **License key matching helper** (PHP, not SQL `FIND_IN_SET` — keys may contain characters that break SET functions):
 
@@ -177,14 +226,31 @@ Plain PHP + raw mysqli on `composer.t3planet.cloud`. TYPO3 admin extension in **
 function licenseKeySetIntersects(string $storedLicenseKeys, array $requestedKeys): bool
 ```
 
-Pre-flight on every AI call (except `Token.php`):
+Pre-flight on every AI call (**except Token.php**):
 1. Bearer present → else `token_missing` 401.
 2. `SELECT * FROM ns_ai_token WHERE token = ? AND status = 'active'` → else `token_invalid` 401.
 3. Split `license_keys`; load each from `ns_product_license` → ≥1 must be non-expired → else `license_expired` 403.
 4. `DomainMatcher::matches($domain, $row)` for **any** linked license → else `domain_mismatch` 403.
 5. `request_uuid` hit on `ns_ai_request` → return cached `response_body`.
 6. Rate limit on `ns_ai_account` for this `token` (`rl_*` columns).
-7. Charge / stream / embed flow (`ns_ai_account.token` FOR UPDATE).
+7. Charge / stream / embed flow — `SELECT … FOR UPDATE` on `ns_ai_account` for this `token`.
+
+---
+
+## 1.6 Operational — idempotency, logs, caches
+
+**`request_uuid` + `ns_ai_request`:**
+
+- **`UNIQUE (request_uuid)`** enables safe client retries once a successful row exists — return cached **`response_body` + `status_code`**.
+- **24h wording** elsewhere is **product intent**. Enforce explicitly:
+  - **Option v1-simple:** Cron deletes `ns_ai_request` rows **older than 24 hours** (by `crdate`), limiting stale idempotency keys.
+  - **Option preserve-audit:** Keep rows; add **`cached_until INT`** in **v1.1** if TTL without delete is needed.
+
+**`Token.php`** — same sensitivity profile as **`license_key` exposed to legacy**. Apply **burst + daily** rate limits (IP and/or license-key scoped) in addition to Bearer-path limits.
+
+**Retention / prompts:** **`meta_json`** may hold prompts — GDPR in client docs; TYPO3 admin access controls + purge job mandatory.
+
+**CORS:** `composer/API/index.php` emits **`Access-Control-Allow-Origin: *`**. **AI endpoints SHOULD be server-to-server** only (Bearer in backend). SPA → Credits API invites token leakage — forbid in architecture.
 
 ---
 
@@ -199,6 +265,7 @@ Money endpoints cannot ship on current server hygiene. Land these first as a sep
 | No transactions in mysqli wrapper | Wrap debit + log + balance update in `mysqli::begin_transaction` + commit/rollback | `AiCreditService` |
 | No idempotency anywhere | `ns_ai_request.request_uuid UNIQUE`; second call returns cached `response_body` | Schema + middleware |
 | No rate limiting | Rolling counters on `ns_ai_account` (`rl_minute_*`, `rl_day_*`) → 429 on breach | `AiAccountRepository` |
+| Unauthenticated issuance abuse | Dedicated rate limits + abuse logging on **`Token.php`** (`license_keys` bridge) separate from Bearer path | **NEW** middleware |
 | `license_key` NOT unique-indexed | `ALTER TABLE ns_product_license ADD UNIQUE KEY uk_license_key (license_key)` — confirm zero dupes in prod first | Migration |
 | Weak token generation | `random_bytes(32)` for `ns_ai_token.token` | `Token.php` + admin regenerate |
 | Silent self-activation on read path | AI endpoints NEVER append domains to license CSVs. Validate-only function `DomainMatcher::matches()` is read-only | NEW code |
@@ -291,6 +358,7 @@ CREATE TABLE ns_ai_request (
 ) ENGINE=InnoDB;
 
 -- license_key_used = which linked key was used for domain validation (audit)
+-- Optional v1.1: ADD COLUMN request_body_sha256 CHAR(64) NULL for strict idempotency_conflict (duplicate UUID + differing body).
 
 -- 3) All credit ledger events (replaces ns_ai_purchase_event; includes debits)
 CREATE TABLE ns_ai_transaction (
@@ -322,7 +390,7 @@ CREATE TABLE ns_ai_feature_cost (
   label VARCHAR(128) NOT NULL,
   default_cost INT NOT NULL,
   default_model VARCHAR(96),
-  default_backend VARCHAR(32), -- 'openai|anthropic|gemini|mistral|openrouter'
+  default_backend VARCHAR(32),         -- 'openai|anthropic|gemini|mistral|openrouter'
   active TINYINT(1) DEFAULT 1,
   sort INT DEFAULT 0,
   tstamp INT NOT NULL
@@ -339,19 +407,19 @@ CREATE TABLE ns_ai_feature_cost_override (
 -- 5) Product / SKU catalog (admin-editable via server TYPO3 ext)
 CREATE TABLE ns_ai_product (
   uid INT AUTO_INCREMENT PRIMARY KEY,
-  sku VARCHAR(64) NOT NULL, -- 'trial' | 'starter' | 'pro' | 'agency' | 'topup_1000' | 'topup_5000'
+  sku VARCHAR(64) NOT NULL,                  -- 'trial' | 'starter' | 'pro' | 'agency' | 'topup_1000' | 'topup_5000'
   type ENUM('plan','topup','trial') NOT NULL,
   title VARCHAR(190) NOT NULL,
   subtitle VARCHAR(255) DEFAULT NULL,
   description TEXT NULL,
-  credits INT UNSIGNED NOT NULL, -- credits granted on purchase
+  credits INT UNSIGNED NOT NULL,             -- credits granted on purchase
   renewal_period ENUM('monthly','yearly','one_time') NOT NULL DEFAULT 'one_time',
   price_amount DECIMAL(10,2) NULL,
   price_currency VARCHAR(8) NOT NULL DEFAULT 'EUR',
-  pabbly_sku VARCHAR(64) NOT NULL, -- maps incoming Pabbly webhook payload back to this row
-  checkout_url VARCHAR(500) NOT NULL, -- Pabbly checkout link; client opens in new tab w/ license_key appended
-  features_json MEDIUMTEXT NULL, -- JSON array of bullet points for marketing card
-  badge VARCHAR(32) NULL, -- 'popular' | 'best_value' | NULL
+  pabbly_sku VARCHAR(64) NOT NULL,           -- maps incoming Pabbly webhook payload back to this row
+  checkout_url VARCHAR(500) NOT NULL,        -- Pabbly checkout link; client opens in new tab w/ license_key appended
+  features_json MEDIUMTEXT NULL,             -- JSON array of bullet points for marketing card
+  badge VARCHAR(32) NULL,                    -- 'popular' | 'best_value' | NULL
   is_active TINYINT(1) NOT NULL DEFAULT 1,
   sort_order INT NOT NULL DEFAULT 0,
   crdate INT NOT NULL,
@@ -364,9 +432,9 @@ CREATE TABLE ns_ai_product (
 -- Outbound AI provider configs (admin module)
 CREATE TABLE ns_ai_provider_config (
   uid INT AUTO_INCREMENT PRIMARY KEY,
-  backend VARCHAR(32) NOT NULL, -- 'openai|anthropic|gemini|mistral|openrouter'
+  backend VARCHAR(32) NOT NULL,        -- 'openai|anthropic|gemini|mistral|openrouter'
   endpoint VARCHAR(255) NOT NULL,
-  api_key_enc VARCHAR(1024) NOT NULL, -- sodium_crypto_secretbox
+  api_key_enc VARCHAR(1024) NOT NULL,  -- sodium_crypto_secretbox
   default_model VARCHAR(96),
   active TINYINT(1) DEFAULT 1,
   sort INT DEFAULT 0,
@@ -378,7 +446,7 @@ CREATE TABLE ns_ai_provider_config (
 -- ns_ai_rate_limit, ns_ai_purchase_event, token column on ns_product_license.
 ```
 
-Seed `ns_ai_feature_cost` from `packages/ai-suite/Classes/Enumeration/CreditCostEnumeration.php`. Recommended starting values (admin tunable):
+Seed `ns_ai_feature_cost` from **`autodudes/ai-suite` `CreditCostEnumeration`** (snapshot into repo SQL — not a Composer path on the composer host).
 
 | feature_key | label | default_cost | default_backend | default_model |
 |---|---|---|---|---|
@@ -400,7 +468,7 @@ Seed `ns_ai_product` (admin can edit/disable/reorder afterwards):
 
 | sku | type | title | credits | period | price (EUR) | pabbly_sku | badge |
 |---|---|---|---|---|---|---|---|
-| `trial` | trial | Free Trial | 50 | one_time | 0.00 | `t3p-ai-trial` | NULL |
+| `trial` | trial | Free Trial | 100 | one_time | 0.00 | `t3p-ai-trial` | NULL |
 | `starter` | plan | Starter | 2000 | monthly | 19.00 | `t3p-ai-starter` | NULL |
 | `pro` | plan | Pro | 10000 | monthly | 49.00 | `t3p-ai-pro` | `popular` |
 | `agency` | plan | Agency | 50000 | monthly | 149.00 | `t3p-ai-agency` | `best_value` |
@@ -423,7 +491,7 @@ Headers:
   Content-Type: application/json
   Authorization: Bearer <token>
 Body:
-  { "domain": "<host>", "request_uuid": "<uuid-v4>",... endpoint-specific }
+  { "domain": "<host>", "request_uuid": "<uuid-v4>", ... endpoint-specific }
 ```
 
 Reject if (see §1.5): `token_missing`, `token_invalid`, `license_expired`, `domain_mismatch`, `rate_limited`, etc.
@@ -448,7 +516,7 @@ Reject if (see §1.5): `token_missing`, `token_invalid`, `license_expired`, `dom
 | POST | `/API/AI/AdminAdjust.php` | Admin secret (`.env`) | Manual top-up / refund. |
 | POST | `/webhook/pabbly-ai` | Pabbly HMAC | Purchase → `ns_ai_transaction` + `ns_ai_account`. |
 
-**Removed (vs earlier draft):** `/AI/Register.php`, `/AI/RotateSecret.php`, `/AI/GrantTrial.php` (trial via license hook + `ns_ai_transaction`), `/AI/PurchaseIntent.php` (optional later).
+**Removed (vs earlier draft):** `/AI/Register.php`, `/AI/RotateSecret.php`, `/AI/GrantTrial.php` (trial via **`Token.php`/admin** first account row + **`ns_ai_transaction`**), **`/AI/PurchaseIntent.php`** (**removed —** bind via Pabbly metadata + checkout URLs + server-side fallbacks, see §7).
 
 ### 4.2.1 Products.php response
 
@@ -462,7 +530,7 @@ Reject if (see §1.5): `token_missing`, `token_invalid`, `license_expired`, `dom
       "type": "plan",
       "title": "Pro",
       "subtitle": "Best for growing agencies",
-      "description": "10,000 credits / month...",
+      "description": "10,000 credits / month ...",
       "credits": 10000,
       "renewal_period": "monthly",
       "price_amount": 49.00,
@@ -503,7 +571,18 @@ Reject if (see §1.5): `token_missing`, `token_invalid`, `license_expired`, `dom
 }
 ```
 
-### 4.3 Charge.php contract
+### 4.3 API router (`composer/API/index.php`)
+
+The current router resolves **single-segment** names (e.g. `GetComposerDetails.php`) onto flat PHP files. Credits handlers live under **`composer/API/AI/<Name>.php`**.
+
+**Implement one of:**
+
+1. **Extend `routeRequest()`** — Detect prefix **`AI/`** (REST or **`AI/Balance`** style paths), **`require`** `AI/Balance.php` etc., preserving existing flat endpoints.
+2. **Web-server alias** — Map **`/API/AI/*.php`** directly to **`composer/API/AI/*.php`** and optionally skip `index.php` for AI only.
+
+Regardless: document final public URLs (**`/API/AI/Balance`** vs **`.php` suffix**) once per environment.
+
+### 4.4 Charge.php contract
 
 ```json
 // Request body
@@ -518,7 +597,7 @@ Reject if (see §1.5): `token_missing`, `token_invalid`, `license_expired`, `dom
   "max_tokens": 500,
   "language": "en",
   "typo3_version": 13,
-  "ext_version": "2.0.2",
+  "ext_version": "2.0.0",
   "ai_endpoint": "completion"
 }
 
@@ -526,7 +605,7 @@ Reject if (see §1.5): `token_missing`, `token_invalid`, `license_expired`, `dom
 {
   "status": true,
   "request_uuid": "9a7c...",
-  "content": "Discover...",
+  "content": "Discover ...",
   "prompt_tokens": 245,
   "completion_tokens": 87,
   "credits": {
@@ -549,7 +628,7 @@ Reject if (see §1.5): `token_missing`, `token_invalid`, `license_expired`, `dom
 {
   "status": false,
   "error_code": "insufficient_credits",
-  "credits": {... },
+  "credits": { ... },
   "topup_url": "https://t3planet.de/buy-credits?license=...&return=..."
 }
 
@@ -574,10 +653,49 @@ Reject if (see §1.5): `token_missing`, `token_invalid`, `license_expired`, `dom
   "status": false,
   "error_code": "upstream_ai_error",
   "upstream_status": 500,
-  "credits": {... }, // unchanged (refunded)
+  "credits": { ... },        // unchanged (refunded)
   "request_uuid": "..."
 }
+
+// Response 422 — e.g. tools param on a chat alias that doesn't support it
+// extra.param / extra.model identify what to fix; same error_code as before,
+// just with context the client can act on instead of a bare code.
+{
+  "status": false,
+  "error_code": "tools_unsupported",
+  "param": "tools",
+  "model": "gpt-4o-mini"
+}
 ```
+
+#### `warnings` (additive, 200-OK only)
+
+Success responses (`status: true`) MAY include a `warnings` array. This is purely
+additive — existing boolean flags like `content_removed` are unchanged — clients
+that don't read `warnings` keep working exactly as before. Each entry is
+`{ "code": "...", "message": "...", ...extra }`. See
+`composer/API/Services/AiWarningCodes.php` for the registry. Today the only
+code is emitted when a client replays an already-completed `request_uuid`
+whose stored output has since been redacted by the GDPR retention job — the
+response is still `status: true`, but `content`/`vectors`/`audio_base64` are
+absent:
+
+```json
+{
+  "status": true,
+  "request_uuid": "9a7c...",
+  "content_removed": true,
+  "warnings": [
+    {
+      "code": "content_redacted_retention",
+      "message": "Original content was removed under data retention policy; this is a replay of a previously completed request."
+    }
+  ]
+}
+```
+
+A client should treat a non-empty `warnings` array as "request succeeded, but
+read the entries before assuming the payload is complete" — not as an error.
 
 ---
 
@@ -622,9 +740,9 @@ Notes:
 ## 6. Bucket debit order
 
 ```
-1. plan_credits (use-it-or-lose-it monthly; drain first)
-2. free_credits (trial gift; drain second)
-3. paid_credits (top-up never expires; drain last)
+1. plan_credits        (use-it-or-lose-it monthly; drain first)
+2. free_credits        (trial gift; drain second)
+3. paid_credits        (top-up never expires; drain last)
 ```
 
 Client UI shows all three; server decides bucket. `charged.bucket` reflects which was used.
@@ -635,34 +753,42 @@ For partial coverage (cost > one bucket): split across buckets, log dominant buc
 
 ## 7. Pabbly webhook → top-up
 
-Route: `POST /webhook/pabbly-ai`. Pabbly POSTs JSON.
+Route: `POST /webhook/pabbly-ai`. Pabbly POSTs JSON (**separate** from legacy **`composer/API/PabblyAPI.php`** query-token bridge).
+
+**Persisted row model:** `ns_ai_transaction.event_id` UNIQUE for dedupe — v1 has no separate `applied` / `verified` columns. For **unknown SKU** or **orphan `license_key`** (no **`ns_ai_token`**): **do not** change **`ns_ai_account`**; **insert** **`ns_ai_transaction`** with **`type='admin'`**, **`credits_delta=0`**, **`source='pabbly'`**, **`raw_payload`** + alert email to ops (deterministic audit trail).
 
 Steps:
-1. HMAC verify `X-Pabbly-Signature` against `API_PABBLY_AI_SECRET` from `.env`.
-2. Dedupe on `event_id` (`ns_ai_transaction.event_id UNIQUE`).
-3. Resolve license_key from Pabbly metadata (set via `/AI/PurchaseIntent.php` pre-bind OR fallback email lookup against `ns_product_license`).
-4. Resolve product via `ns_ai_product.pabbly_sku = <payload SKU>` (single source of truth — values come from §3 catalog table, NOT a hard-coded constant). Apply by `type`:
-   - `type='trial'` → `+credits` to `free_credits`, set `plan='trial'`. One-time only (gated by `trial_credits_granted=1`).
-   - `type='plan'` → `plan_name=sku`, `plan_credits_total=credits`, `plan_renewed_at=now`, `plan_expires_at=now+30d` (monthly) / `+365d` (yearly).
-   - `type='topup'` → `+credits` to `paid_credits` (never expires).
-   - Unknown `pabbly_sku` → event stored `applied=0`, alert email to ops. No silent credit grant.
-5. Update `ns_ai_account` atomically; insert `ns_ai_transaction` (`type=purchase_plan|purchase_topup`, `source=pabbly`).
-6. Send confirmation email (existing `Services/EmailService.php`).
 
-Idempotent on `event_id`. Replay-safe.
+1. HMAC verify **`X-Pabbly-Signature`** against **`API_PABBLY_AI_SECRET`** (`.env`).
+2. Compute stable **`event_id`** from Pabbly payload (document field, e.g. `payment_id`/`invoice_id`). **`INSERT … ON DUPLICATE KEY` / catch duplicate** → HTTP 200 replay, **exit** (no double credit).
+3. **Resolve `license_key`** (first non-empty wins; order is product decision):
+   - Custom fields from Pabbly product / subscription metadata (recommended — pass through checkout URL **`?license_key=`** from §3),
+   - Customer email → latest row in **`ns_product_license`** (document tie-break),
+   - Manual ops queue if unresolved — **no silent grant**.
+4. **Resolve `token` + account:** find **`ns_ai_token`** where **`license_keys` CSV** contains this **`license_key`** (helper from §1.5).  
+   - **If none:** optional **auto-v1** behaviour — **`INSERT ns_ai_token`** (**single-key CSV**, canonical sorted) + **`INSERT ns_ai_account`** **only after** deterministic rules (risk: orphan pool; safer default → **enqueue ops**, **skip** monetary apply). Recommended v1-safe path: **`license_key` must already appear on some token** (customer used **`Token.php`** once post-purchase) **except** Phase D internal testing with allowlist — document chosen rule.
+   - **If found:** **`token`** is FK target for **`ns_ai_account`**.
+5. **`SELECT * FROM ns_ai_product WHERE pabbly_sku = ? AND is_active=1`**. Unknown SKU → **no-op apply path** (no `ns_ai_account` UPDATE; insert audit `ns_ai_transaction` per persisted row model above).
+6. **Transactional apply** (`mysqli` transaction): update **`ns_ai_account`** (plan SKU, plan buckets, **`free_credits` / `paid_credits`**) per product **`type`**; **`INSERT ns_ai_transaction`** (`purchase_plan` \| `purchase_topup` \| `trial`, **`source=pabbly`**, **`token`**, **`license_key`**, **`credits_delta`**, **`applied_at`**).
+   - **`type='trial'`** — grant to **`free_credits`** only; **`ns_ai_account.trial_granted`** gates one-shot (not `trial_credits_granted`).
+   - **`type='plan'`** — set **`plan_sku`**, **`plan_total/plan_used`**, renewal timestamps per **`renewal_period`**.
+   - **`type='topup'`** — increment **`paid_credits`** only.
+7. Email confirmation (**`Services/EmailService.php`**).
+
+Idempotent by **`event_id`**. Replay second POST → duplicate row rejected → credits unchanged.
+
+**Doc note:** Older draft referenced **`/AI/PurchaseIntent.php`** — **removed**. Binding is purely **checkout URL parameters + webhook metadata**.
 
 ---
 
 ## 8. Trial auto-grant on new license
 
-Hook into existing `NewOrderCreateLicense.php` + `CreateLicenseAfterOtp.php`:
+**No mandatory hook** in **`NewOrderCreateLicense.php`** / **`CreateLicenseAfterOtp.php`** for v1 credits (`ns_ai_token` is client-driven via **`Token.php`**).
 
-Do **not** auto-create `ns_ai_token` on license insert (client calls `Token.php` with full key list).
+Do **not** auto-create `ns_ai_token` on license insert (customer calls `Token.php` with the full key list when enabling AI universe).
 
 Optional: when first AI license for a customer is created, ops may pre-provision via admin BE. Trial grant runs when `ns_ai_account` is first created (via `Token.php` or admin):
-- Amount: **`AiTrialCreditsSettings`** — `ns_ai_settings.trial_credits` (DB, including `0`) → `API_AI_TRIAL_CREDITS` env → default **50** whole credits (×1000 units in ledger).
-- `INSERT ns_ai_account` + `INSERT ns_ai_transaction (event_id='trial-{token}', type='trial', credits_delta=<resolved units>)`
-- Ops edit: **AI Credits admin → Dashboard → trial_credits** (same key as `ns_ai_settings.trial_credits`).
+- `INSERT ns_ai_account` + `INSERT ns_ai_transaction (event_id='trial-{token}', type='trial', credits_delta=100)`
 
 One-shot. Trial cannot be re-granted.
 
@@ -674,22 +800,27 @@ One-shot. Trial cannot be re-granted.
 |---|---|
 | Identity | Bearer `token` on `ns_ai_token` (PRIMARY KEY) |
 | License binding | `ns_ai_token.license_keys` comma-separated list |
-| Auth | `Authorization: Bearer <token>` over TLS 1.2+ only (no HMAC in v1) |
+| Auth | `Authorization: Bearer <token>` over TLS 1.2+ only (no request-signing HMAC in v1 AI path) |
+| Token issuance | **`POST /API/AI/Token.php`** — **`license_keys` + `domain`** (same sensitivity as legacy license APIs). Burst + sustained rate limits + logging (§1.6). |
 | Domain binding | `domain` must match **any** linked `ns_product_license` row via `DomainMatcher` |
-| Replay (client safety) | `request_uuid` UNIQUE on `ns_ai_request` — return cached `response_body` ≤24h |
-| Token revoke | Admin suspends/regenerates row in `ns_ai_token` via `packages/<server-ai-ext>/` |
-| SQL | All AI repos use prepared statements (`mysqli_stmt::bind_param`) |
-| Provider keys | `.env` or `ns_ai_provider_config.api_key_enc` (sodium secretbox) |
-| Prompt logging | **Full prompt in `ns_ai_request.meta_json`** (GDPR notice in client `Privacy.rst`) |
-| Admin / webhook | `API_ADMIN_HMAC_KEY` and `API_PABBLY_AI_SECRET` in `.env` |
-| Rate limit | `ns_ai_account.rl_*` counters (default 60/min, 5000/day) |
+| Replay (client safety) | **`request_uuid` UNIQUE** — return cached `response_body` + `status_code` (TTL / purge — §1.6; “≤24h” requires cron or schema follow-up). |
+| Token revoke | Admin sets **`ns_ai_token.status != 'active'`** or regenerates **`token`** in **`packages/<server-ai-ext>/`**. |
+| SQL | AI stack uses prepared statements (`mysqli_stmt::bind_param`). Legacy **`LicenseRepository`** unchanged. |
+| Provider keys | `.env` staging only; **`ns_ai_provider_config.api_key_enc`** (sodium secretbox) in prod |
+| Prompt logging | **Full prompt may appear in `ns_ai_request.meta_json`** — GDPR notice in client `Privacy.rst`, admin RBAC |
+| **`AdminAdjust.php`** | Shared secret header (e.g. **`Authorization: Bearer <API_ADMIN_ADJUST_SECRET>`**) **or** HMAC‑signed body keyed by **`API_ADMIN_HMAC_KEY`** — pick **one**, document OpenAPI snippet. **`API_ADMIN_HMAC_KEY`** name kept for compatibility with infra templates. |
+| **`/webhook/pabbly-ai`** | **`API_PABBLY_AI_SECRET`** (HMAC verification, distinct from Bearer AI tokens). |
+| Rate limit | `ns_ai_account.rl_*` (**Bearer** workload; defaults 60/min, 5000/day) + separate **`Token.php`** limits |
 | Audit | `ns_ai_request` (calls) + `ns_ai_transaction` (money movements) |
+| Browser access | Prefer **server-to-server** only — see §1.6 CORS note. |
 
 ---
 
 ## 10. Server TYPO3 admin extension (`packages/<server-ai-ext>/`)
 
-**Not** on `composer.t3planet.cloud` (no TYPO3 there). Extension lives under **`packages/<server-ai-ext>/`** in the monorepo (or sibling repo), deployed on the **T3Planet internal TYPO3 host** that already runs `ns_license`. Uses the **same MySQL** as the plain PHP API (shared DSN). Never installed on customer instances.
+**Not** on **`composer.t3planet.cloud`** (no TYPO3 there). Extension lives under **`packages/<server-ai-ext>/`** in the monorepo (or sibling repo), deployed only on the **T3Planet internal ops TYPO3** host (may also run **`ns_license`** tooling for commerce — unrelated to credits **HTTP** surface). Uses the **same MySQL DSN** as the plain PHP API. **Never** install this admin ext on customer sites.
+
+**Customers** keep **`nitsan/ns-license`** (**`ns_license`**) only for classical license/domain flows — Credits API integration belongs in **`ns_aiuniverse`** (client FEATURE).
 
 | BE module | Tables | Purpose |
 |---|---|---|
@@ -713,25 +844,51 @@ Backend access gated by existing T3Planet admin BE group.
 ## 11. Error code vocabulary (snake_case only — no legacy errorN)
 
 ```
-token_missing — Authorization Bearer absent
-token_invalid — token not found or revoked
-license_invalid — license not found (Token.php)
-license_expired — past expiration_date, not lifetime
-license_suspended — status=suspended manually
-domain_mismatch — domain not in license CSV columns
-insufficient_credits — pool drained, return topup_url
-plan_expired — plan_expires_at < now, paid_credits still usable
-rate_limited — per-license throttle hit
-idempotency_conflict — request_uuid seen with different body hash
-feature_unknown — feature_key not in ns_ai_feature_cost
-upstream_ai_error — provider returned 5xx, credits refunded
-upstream_ai_timeout — provider timeout, credits refunded
-required_field_missing — body validation
-method_not_allowed — non-POST
-internal_error — catch-all server-side
+token_missing               — Authorization Bearer absent
+token_invalid               — token not found or revoked
+license_invalid             — license not found (Token.php)
+license_expired             — past expiration_date, not lifetime
+license_suspended           — status=suspended manually
+domain_mismatch             — domain not in license CSV columns
+insufficient_credits        — pool drained, return topup_url
+plan_expired              — plan_expires_at < now, paid_credits still usable
+rate_limited              — per-license throttle hit
+idempotency_conflict      — v1 OPTIONAL: omit unless **`request_body_sha256`** populated (§3). Future: UUID reuse with mismatched canonical body hash → 409/422 **before** debit
+feature_unknown           — feature_key not in ns_ai_feature_cost
+upstream_ai_error         — provider returned 5xx, credits refunded
+upstream_ai_timeout       — provider timeout, credits refunded
+required_field_missing    — body validation
+method_not_allowed        — non-POST
+internal_error            — catch-all server-side
 ```
 
 Document in `composer/API/Services/AiErrorCodes.php` constants.
+
+Chat completions (`/API/AI/v1/chat/completions`) additionally return `extra`
+context on some of the above instead of a bare code, so the client can act on
+*why* without guessing:
+
+```
+tools_unsupported         — extra.param="tools", extra.model=<alias> — model doesn't support the tools param
+context_length_exceeded   — classified from the upstream provider's own structured
+                             error.code/type when present (extra.upstream_error_code),
+                             falling back to a substring match on the error body only
+                             when the provider didn't return one
+upstream_ai_error         — extra.upstream_error_code carries the raw provider code/type
+                             when the provider returned one, even though it didn't map
+                             to a more specific code above
+```
+
+### 11.1 Warning code vocabulary (non-fatal, 200-OK only)
+
+```
+content_redacted_retention  — replay of a completed request whose stored output
+                               was redacted by the GDPR retention job; status is
+                               still true, content/vectors/audio_base64 are absent
+```
+
+Document in `composer/API/Services/AiWarningCodes.php` constants. See §4.4 for
+the full `warnings` array shape.
 
 ---
 
@@ -757,6 +914,7 @@ Document in `composer/API/Services/AiErrorCodes.php` constants.
 - `webhook/pabbly-ai.php` (sibling of existing `webhook.php`)
 
 **Database/**
+- `Database/AiTokenRepository.php`
 - `Database/AiAccountRepository.php`
 - `Database/AiRequestRepository.php`
 - `Database/AiTransactionRepository.php`
@@ -768,7 +926,7 @@ Document in `composer/API/Services/AiErrorCodes.php` constants.
 - `Services/AiCreditService.php` (debit/refund/transaction)
 - `Services/AiCostCalculator.php`
 - `Services/AiTokenAuth.php`
-- `Services/AiCredentialCipher.php` (port from ns_t3af)
+- `Services/AiCredentialCipher.php` (port from ns_aiuniverse)
 - `Services/AiPabblyApplier.php`
 - `Services/AiTrialGranter.php`
 - `Services/AiErrorCodes.php`
@@ -778,7 +936,7 @@ Document in `composer/API/Services/AiErrorCodes.php` constants.
 - `Utils/AiKeyGenerator.php` (random_bytes)
 - `Utils/AiProviderRouter.php`
 
-**Provider/ (outbound — port from `vendor/nitsan/ns-t3af/Classes/Client/BaseClient.php`)**
+**Provider/ (outbound — port from `vendor/nitsan/ns-aiuniverse/Classes/Client/BaseClient.php`)**
 - `Provider/Contract/ProviderClientInterface.php`
 - `Provider/BaseClient.php`
 - `Provider/OpenAi/Client.php`
@@ -795,7 +953,7 @@ Document in `composer/API/Services/AiErrorCodes.php` constants.
 - Modify `composer/API/index.php` — add `AI/*` routes
 
 **Env**
-- New `.env` keys: `API_PABBLY_AI_SECRET`, `API_ADMIN_HMAC_KEY`, `API_ENCRYPTION_KEY` (32-byte hex; existing TYPO3 install reuses encryptionKey)
+- New `.env` keys: **`API_PABBLY_AI_SECRET`**, **`API_ADMIN_HMAC_KEY`** (only if AdminAdjust uses HMAC), **`API_ADMIN_ADJUST_SECRET`** (if using simple Bearer admin auth — keep **one** admin pattern), **`API_ENCRYPTION_KEY`** (32-byte hex; TYPO3 **`encryptionKey`** sibling for provider secretbox)
 
 ### Tests (PHPUnit when wired)
 
@@ -813,10 +971,11 @@ Document in `composer/API/Services/AiErrorCodes.php` constants.
 ```
 Phase A — Tier 0 + schema (no customer impact)
   □ DomainMatcher for AI endpoints only
-  □ Prepared statements in AI repos
-  □ schema.sql: ns_ai_account, ns_ai_request, ns_ai_transaction, ns_ai_feature_cost, ns_ai_product
-  □ ALTER ns_product_license (token, UNIQUE license_key)
-  □ Server TYPO3 ext scaffold + seed feature/product rows
+  □ Prepared statements in new AI repos only
+  □ schema.sql: ns_ai_token, ns_ai_account, ns_ai_request, ns_ai_transaction, ns_ai_feature_cost, ns_ai_product (+ optional ns_ai_provider_config)
+  □ ALTER ns_product_license: UNIQUE uk_license_key ONLY — **no token column** (see Canonical model)
+  □ Prod duplicate license_key audit (Canonical model SQL) returns zero rows before ALTER
+  □ Server TYPO3 ext scaffold + seed feature/product rows (SQL snapshot, not runtime ai-suite path)
 
 Phase B — Read-only API + admin CRUD
   □ Token.php, Balance.php, Estimate.php, Features.php, Products.php
@@ -825,14 +984,14 @@ Phase B — Read-only API + admin CRUD
 
 Phase C — Write path, internal team
   □ Charge.php + Stream.php + Embed.php + Abort.php
-  □ Trial auto-grant + token generation in license hooks
+  □ Trial auto-grant when first ns_ai_account row created (§8) — **not** in NewOrderCreateLicense hooks
   □ TYPO3: Usage log + Dashboard (read-only stats)
   □ AdminAdjust.php + AI Accounts module
 
 Phase D — Pabbly + public + customer client
   □ /webhook/pabbly-ai
   □ Allowlist removed
-  □ ns_t3af client decorator (see client FEATURE)
+  □ ns_aiuniverse client decorator (see client FEATURE)
 ```
 
 ---
@@ -846,20 +1005,20 @@ Phase D — Pabbly + public + customer client
 5. Same `request_uuid` replayed → cached response, no extra debit.
 6. Invalid Bearer → 401 token_invalid.
 7. Token for license A + domain not in A's CSV → 403 domain_mismatch.
-8. Admin clears token → next call token_invalid until Token.php re-issued.
+8. Admin revokes token (**`ns_ai_token.status` ≠ `active`** or row deleted) → next call **`token_invalid`** until **`Token.php`** mints a replacement.
 9. Concurrent 10 charges, pool=5 → exactly 5 succeed (FOR UPDATE on ns_ai_account).
 10. Unknown feature_key → 422, pool unchanged.
 11. Upstream AI 500 → 502 upstream_ai_error, credit refunded atomically.
 12. Stream + customer disconnect → Abort.php finalizes ≤5s, proportional debit.
-13. Pabbly webhook valid → balance + plan applied, email sent, event applied=1.
+13. Pabbly webhook valid SKU + resolvable token → **`ns_ai_account`** updated, **`ns_ai_transaction`** row inserted with expected **`credits_delta`**, confirmation email sent.
 14. Pabbly replay → idempotent, no double-credit.
 15. Pabbly bad HMAC → 401, no DB write.
-16. Trial auto-grant: first `Token.php` mint → configurable free credits (`ns_ai_settings.trial_credits`, env fallback); `AttachLicenses` per new key uses same resolver; `trial_granted` / attach ledger idempotency prevents double grant.
+16. Trial auto-grant: first **`ns_ai_account`** row for a token → 100 **`free_credits`** + **`trial_granted=1`**; second attempt → blocked (no second trial).
 17. Multi-license install: one `ns_ai_token` row with comma-separated keys; all child extensions share Bearer token and `ns_ai_account`.
 18. Substring domain check vuln does NOT regress legacy `LicenseRepository::getLicenseDetails` behaviour (out of scope).
 19. `Products.php` returns only `is_active=1` rows; deactivating a row in admin hides it on next cache cycle (≤1h or after flush).
-20. Pabbly webhook with `pabbly_sku` not matching any `ns_ai_product.pabbly_sku` → event stored `verified=1 applied=0` + alert; no credit grant.
-21. `PurchaseHistory.php` returns events only for the Bearer token's license — cross-license enumeration blocked.
+20. Pabbly webhook `pabbly_sku` unknown → **no `ns_ai_account` mutation**; **`ns_ai_transaction`** audit row (`type='admin'`, `credits_delta=0`) + ops alert (see §7).
+21. `PurchaseHistory.php` returns only rows for the authenticated **`token`** (filter **`ns_ai_transaction.token = Bearer token`**) — no cross-pool enumeration.
 
 ---
 
@@ -877,12 +1036,14 @@ Phase D — Pabbly + public + customer client
 | Refactor legacy `LicenseRepository::getLicenseDetails` substring matcher | Out of scope. Risk too high for unrelated change |
 | Remove hard-coded webhook secret from `composer/webhook.php:16` | Track in separate PR |
 | Remove dev-domain bypass keys in `check_if_dev_domain:217-222` | Track separately — product call |
-| Per-user budgets within an install | Customer-side, deferred to `ns_t3af` Feature 5 (Governance) |
-| Multi-currency | T3Planet billing roadmap |
+| Per-user budgets within an install | Customer-side, deferred to `ns_aiuniverse` Feature 5 (Governance) |
+| Composer hostname drift (`composer.t3planet.cloud` vs `composer3.t3planet.cloud`) | Same codebase — document canonical base URL per env in deploy playbook |
+| **Server admin ext** duplication vs customer **`ns_license`** | Keep responsibilities separate — credits admin never ships to merchants (§10). |
 
 ---
 
 ## 16. Attribution
 
+- `Provider/BaseClient.php` ports from `nitsan/ns-aiuniverse Classes/Client/BaseClient.php` — keep `Original-Source:` header.
 - Feature cost seed values port from `autodudes/ai-suite Classes/Enumeration/CreditCostEnumeration.php` — credit in seed migration comment.
-- `Services/AiCredentialCipher.php` ports from `nitsan/ns-t3af Classes/Service/CredentialCipher.php`.
+- `Services/AiCredentialCipher.php` ports from `nitsan/ns-aiuniverse Classes/Service/CredentialCipher.php`.

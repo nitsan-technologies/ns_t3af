@@ -643,6 +643,8 @@
   color: var(--nst3af-agent-border-soft);
   border-radius: 6px;
   overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: 10px;
   max-height: 200px;
 }

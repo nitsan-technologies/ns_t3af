@@ -520,34 +520,30 @@ final class RequestTelemetryService
     }
 
     /**
-     * Rate-limit and concurrency texts only, and only when the language service can translate them.
-     * Every other credits error keeps the generic failure line. A wrapped exception is unwrapped.
+     * Credits API errors map to locallang_credits.xlf when the language service is available.
+     * A wrapped exception is unwrapped.
      */
     private function creditsFailureMessage(\Throwable $error): ?string
     {
+        // The timeout text names the seconds waited and needs no language service.
         for ($current = $error; $current !== null; $current = $current->getPrevious()) {
-            if (!$current instanceof CreditsApiException) {
-                continue;
-            }
-            if (!in_array($current->errorCode, [
-                CreditsApiErrorCodes::RATE_LIMITED,
-                CreditsApiErrorCodes::CONCURRENCY_LIMIT,
-                CreditsApiErrorCodes::CLIENT_TIMEOUT,
-            ], true)) {
-                return null;
-            }
-            if ($current->errorCode === CreditsApiErrorCodes::CLIENT_TIMEOUT) {
+            if ($current instanceof CreditsApiException && $current->errorCode === CreditsApiErrorCodes::CLIENT_TIMEOUT) {
                 $message = trim($current->getMessage());
 
                 return $message !== '' && $message !== $current->errorCode
                     ? $message
                     : 'T3Planet Credits did not answer in time.';
             }
-            if (($GLOBALS['LANG'] ?? null) === null) {
-                return null;
-            }
+        }
 
-            return $this->errorMessages->resolve($current);
+        if (($GLOBALS['LANG'] ?? null) === null) {
+            return null;
+        }
+
+        for ($current = $error; $current !== null; $current = $current->getPrevious()) {
+            if ($current instanceof CreditsApiException) {
+                return $this->errorMessages->resolve($current);
+            }
         }
 
         return null;

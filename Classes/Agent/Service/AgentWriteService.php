@@ -742,6 +742,7 @@ final class AgentWriteService
         $normalizedSelections = $this->normalizeSelections($selections);
         $resolved = $preview->resolveSelections($normalizedSelections);
         $structureFellBackToDraft = false;
+        $articleFellBackToDraft = false;
         foreach ($edits as $fieldKey => $value) {
             if (!is_string($fieldKey) || $fieldKey === '' || !is_scalar($value)) {
                 continue;
@@ -756,6 +757,17 @@ final class AgentWriteService
                 $resolvedStructure = AgentPageStructureOutline::resolveEdit((string) $value, $draftJson);
                 $resolved['structure'] = $resolvedStructure['structure'];
                 $structureFellBackToDraft = $resolvedStructure['fellBackToDraft'];
+                continue;
+            }
+            // Blog and page cards show the article; Apply still needs the stored JSON.
+            if (in_array($toolName, self::PAGE_CREATE_TOOLS, true) && $fieldKey === 'payload') {
+                $draftJson = (string) ($resolved['payload'] ?? '');
+                if ($draftJson === '') {
+                    $draftJson = self::structureDraftFromPreview($preview, 'payload');
+                }
+                $resolvedPayload = AgentArticlePreview::resolveEdit((string) $value, $draftJson);
+                $resolved['payload'] = $resolvedPayload['payload'];
+                $articleFellBackToDraft = $resolvedPayload['fellBackToDraft'];
                 continue;
             }
             $resolved[$fieldKey] = (string) $value;
@@ -823,6 +835,13 @@ final class AgentWriteService
             $note = $this->translator->translate('agent.write.structureOutlineUnread');
             $presentation['content'] = trim((string) ($presentation['content'] ?? '') . ' ' . $note);
         }
+        if ($articleFellBackToDraft) {
+            $note = $this->translator->translate('agent.write.articlePreviewUnread');
+            if ($note === '' || $note === 'agent.write.articlePreviewUnread') {
+                $note = 'Your custom text could not be read, so the drafted article was used.';
+            }
+            $presentation['content'] = trim((string) ($presentation['content'] ?? '') . ' ' . $note);
+        }
 
         $changeId = bin2hex(random_bytes(8));
         $undoFields = $this->refineSuggestionUndoFields(
@@ -857,6 +876,7 @@ final class AgentWriteService
             'presentation' => $presentation,
             'latencyMs' => (int) ($invokeResult['latencyMs'] ?? 0),
             'structureFellBackToDraft' => $structureFellBackToDraft,
+            'articleFellBackToDraft' => $articleFellBackToDraft,
         ];
     }
 
@@ -897,16 +917,16 @@ final class AgentWriteService
     /**
      * Variant 0's structure JSON from a page-structure preview (used when Custom was selected alone).
      */
-    public static function structureDraftFromPreview(PreviewResult $preview): string
+    public static function structureDraftFromPreview(PreviewResult $preview, string $fieldKey = 'structure'): string
     {
         foreach ($preview->variants as $variant) {
             if (!is_array($variant)) {
                 continue;
             }
             $values = is_array($variant['values'] ?? null) ? $variant['values'] : [];
-            $structure = trim((string) ($values['structure'] ?? ''));
-            if ($structure !== '') {
-                return $structure;
+            $value = trim((string) ($values[$fieldKey] ?? ''));
+            if ($value !== '') {
+                return $value;
             }
         }
 

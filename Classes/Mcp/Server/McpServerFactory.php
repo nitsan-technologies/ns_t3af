@@ -30,6 +30,7 @@ use NITSAN\NsT3AF\Mcp\Server\Session\DatabaseSessionStore;
 use NITSAN\NsT3AF\Mcp\Service\Backend\McpToolLogService;
 use NITSAN\NsT3AF\Mcp\Service\McpInvocationContext;
 use NITSAN\NsT3AF\Mcp\Service\McpToolAccessGate;
+use NITSAN\NsT3AF\Mcp\Service\WorkspaceListService;
 use NITSAN\NsT3AF\Mcp\Tool\Custom\McpCustomToolRegistrar;
 use NITSAN\NsT3AF\Mcp\Tool\Dynamic\NsT3afDynamicToolRegistrar;
 use NITSAN\NsT3AF\Settings\ExtensionSettingsService;
@@ -42,7 +43,7 @@ use ReflectionMethod;
  */
 readonly class McpServerFactory
 {
-    public const VERSION = '2.0.9';
+    public const VERSION = '2.0.10';
 
     private const DEFAULT_SESSION_LIFETIME = 86400;
 
@@ -67,6 +68,7 @@ readonly class McpServerFactory
         private McpServerToolRegistration $toolRegistration,
         private McpInvocationContext $invocationContext,
         private McpToolAccessGate $toolAccessGate,
+        private WorkspaceListService $workspaceListService,
     ) {
         $config = $extensionSettingsService->getAll('ns_t3af');
         $sessionLifetime = $config['sessionLifetime'] ?? null;
@@ -80,7 +82,7 @@ readonly class McpServerFactory
     public function listToolNames(): array
     {
         $names = [];
-        foreach ($this->tools as $tool) {
+        foreach ($this->visibleTools() as $tool) {
             $attribute = $this->getMethodAttribute($tool, McpTool::class);
             $name = $attribute?->name;
             $names[] = is_string($name) && $name !== '' ? $name : $tool::class;
@@ -119,7 +121,7 @@ readonly class McpServerFactory
                 ->setSession($sessionStore)
                 ->setPaginationLimit(500);
 
-            foreach ($this->tools as $tool) {
+            foreach ($this->visibleTools() as $tool) {
                 $attribute = $this->getMethodAttribute($tool, McpTool::class);
                 $toolName = is_string($attribute?->name) ? $attribute->name : '';
                 // Hide scheduler / redirect tools the editor must not see (tools/list + call).
@@ -182,10 +184,27 @@ readonly class McpServerFactory
     {
         $map = [];
 
-        foreach ($this->tools as $tool) {
+        foreach ($this->visibleTools() as $tool) {
             $map[$tool::class] = 'tool';
         }
 
         return $map;
+    }
+
+    /**
+     * @return list<object>
+     */
+    private function visibleTools(): array
+    {
+        $workspacesLoaded = $this->workspaceListService->isWorkspacesExtensionLoaded();
+        $visible = [];
+        foreach ($this->tools as $tool) {
+            if (!$workspacesLoaded && $this->workspaceListService->isWorkspaceMcpToolClass($tool)) {
+                continue;
+            }
+            $visible[] = $tool;
+        }
+
+        return $visible;
     }
 }

@@ -94,6 +94,7 @@ use TYPO3\CMS\Core\Http\JsonResponse;
 use TYPO3\CMS\Core\Http\RedirectResponse;
 use TYPO3\CMS\Core\Page\PageRenderer;
 use TYPO3\CMS\Core\Pagination\SimplePagination;
+use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Core\View\ViewFactoryData;
 use TYPO3\CMS\Core\View\ViewFactoryInterface;
@@ -1126,6 +1127,7 @@ PY);
             ),
             'aiFeaturesSettingsGetUri' => (string) $this->uriBuilder->buildUriFromRoute('ajax_nst3af_feature_settings_get'),
             'aiFeaturesSettingsSaveUri' => (string) $this->uriBuilder->buildUriFromRoute('ajax_nst3af_feature_settings_save'),
+            ...$this->freeT3aiPromoCard(),
         ]);
 
         return $view->renderResponse('Module/AiFeatures');
@@ -2602,5 +2604,35 @@ PY);
     private function resolveGlobalPromptsCatalogId(string $category): string
     {
         return AiUniverseRecordMap::AI_PROMPT_STORAGE;
+    }
+
+    /**
+     * @return array{showT3aiPromoCard: int, t3aiPromoUrl: string}
+     */
+    private function freeT3aiPromoCard(): array
+    {
+        $edition = strtolower(trim((string) ($GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['ns_t3ai']['edition'] ?? '')));
+        if ($edition !== 'free' || !ExtensionManagementUtility::isLoaded('ns_t3ai')) {
+            return [
+                'showT3aiPromoCard' => 0,
+                't3aiPromoUrl' => '',
+            ];
+        }
+
+        $url = 'https://t3planet.com/t3ai-typo3-extension';
+        if (class_exists(\NITSAN\NsT3Ai\Service\Upgrade\FreeProductUrl::class)) {
+            $url = \NITSAN\NsT3Ai\Service\Upgrade\FreeProductUrl::URL;
+        }
+        if (class_exists(\NITSAN\NsT3Ai\Backend\PremiumStrip::class)) {
+            $trialUrl = GeneralUtility::makeInstance(\NITSAN\NsT3Ai\Backend\PremiumStrip::class)->trialUrl();
+            if ($trialUrl !== '') {
+                $url = $trialUrl;
+            }
+        }
+
+        return [
+            'showT3aiPromoCard' => 1,
+            't3aiPromoUrl' => $url,
+        ];
     }
 }

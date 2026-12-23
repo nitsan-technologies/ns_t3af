@@ -151,7 +151,7 @@ final class GroupConfigNormalizer
 
         foreach ($relevantFeatures as $featureId) {
             $level = $features[$featureId] ?? FeatureLevel::Disabled->value;
-            if ($level !== FeatureLevel::Disabled->value && $level !== BulkOpsLevel::Disabled->value) {
+            if ($level !== FeatureLevel::Disabled->value) {
                 return true;
             }
         }

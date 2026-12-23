@@ -96,6 +96,20 @@ final class CreditsApiErrorMessageResolverTest extends TestCase
         self::assertSame('Generic API error.', $payload['message']);
     }
 
+    public function testBuildErrorPayloadMarksIpLockEnforcedOnTokenIpMismatch(): void
+    {
+        $resolver = new CreditsApiErrorMessageResolver();
+        $payload = $resolver->buildErrorPayload(new CreditsApiException(
+            'token_ip_mismatch',
+            403,
+            'token_ip_mismatch',
+            ['bound_ip' => '192.168.1.1'],
+        ));
+
+        self::assertTrue($payload['ip_lock_enforced']);
+        self::assertSame('192.168.1.1', $payload['bound_ip']);
+    }
+
     public function testResolveFillsModelAndParamPlaceholders(): void
     {
         $resolver = new CreditsApiErrorMessageResolver();

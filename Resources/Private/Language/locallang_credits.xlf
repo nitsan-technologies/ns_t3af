@@ -10,7 +10,7 @@
         <source>Your T3Planet Credits session is invalid or expired. Click Activate to sign in again.</source>
       </trans-unit>
       <trans-unit id="credits.api.error.token_ip_mismatch" resname="credits.api.error.token_ip_mismatch">
-        <source>This T3Planet Credits token is registered to a different server IP. Activate again from this server or contact support.</source>
+        <source>“Only allow AI from this website” is on, but this server’s IP no longer matches your T3Planet Credits account. In AI Providers, open Your credits account, turn that option off, or turn it on again from this server.</source>
       </trans-unit>
       <trans-unit id="credits.api.error.token_refresh_not_allowed" resname="credits.api.error.token_refresh_not_allowed">
         <source>This token type cannot be refreshed from the TYPO3 backend.</source>

@@ -996,6 +996,12 @@
       <trans-unit id="agent.entitlement.notPurchasedHint" resname="agent.entitlement.notPurchasedHint">
         <source>Learn more: %1$s</source>
       </trans-unit>
+      <trans-unit id="agent.entitlement.freeUpgradeLead" resname="agent.entitlement.freeUpgradeLead">
+        <source>You are using T3AI Free. Please upgrade to T3AI Premium to use this feature.</source>
+      </trans-unit>
+      <trans-unit id="agent.entitlement.freeUpgradeHint" resname="agent.entitlement.freeUpgradeHint">
+        <source>Upgrade here: %1$s</source>
+      </trans-unit>
       <trans-unit id="agent.scheduler.handoffLabel" resname="agent.scheduler.handoffLabel">
         <source>Open Scheduler &amp; CLI</source>
       </trans-unit>
@@ -1366,6 +1372,9 @@
       <trans-unit id="agent.language.notAvailable" resname="agent.language.notAvailable">
         <source>%1$s isn't a language of this site (available: %2$s). Nothing was changed. Pick one of the site languages.</source>
       </trans-unit>
+      <trans-unit id="agent.language.whichTarget" resname="agent.language.whichTarget">
+        <source>Which language should I use?</source>
+      </trans-unit>
       <trans-unit id="agent.queue.draftWorkspace" resname="agent.queue.draftWorkspace">
         <source>The queues are shared by the whole site and cannot be changed from a draft workspace. Switch to the Live workspace first. Nothing was added.</source>
       </trans-unit>
@@ -1660,6 +1669,9 @@ Should I generate new suggestions? Nothing is replaced until you save one.</sour
       </trans-unit>
       <trans-unit id="agent.write.structureOutlineUnread" resname="agent.write.structureOutlineUnread">
         <source>Your custom outline could not be read, so the drafted page tree was used.</source>
+      </trans-unit>
+      <trans-unit id="agent.write.articlePreviewUnread" resname="agent.write.articlePreviewUnread">
+        <source>Your custom text could not be read, so the drafted article was used.</source>
       </trans-unit>
       <trans-unit id="agent.write.structureCreatedPages" resname="agent.write.structureCreatedPages">
         <source>Created pages:</source>
@@ -2305,6 +2317,42 @@ Should I generate new suggestions? Nothing is replaced until you save one.</sour
       </trans-unit>
       <trans-unit id="agent.chatbot.operationNotSupported" resname="agent.chatbot.operationNotSupported">
         <source>Only reading or updating the chatbot settings is possible here. Deleting a chatbot or other operations are not supported.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.greeting" resname="agent.chatbot.answer.greeting">
+        <source>The welcome message is: "%1$s".</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.greetingEmpty" resname="agent.chatbot.answer.greetingEmpty">
+        <source>No welcome message is set.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.color" resname="agent.chatbot.answer.color">
+        <source>The chatbot colour is %1$s.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.colorEmpty" resname="agent.chatbot.answer.colorEmpty">
+        <source>No chatbot colour is set.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.position" resname="agent.chatbot.answer.position">
+        <source>The chatbot is shown on the %1$s.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.positionEmpty" resname="agent.chatbot.answer.positionEmpty">
+        <source>No chatbot position is set.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.languageVisitor" resname="agent.chatbot.answer.languageVisitor">
+        <source>The chatbot answers in the visitor's language.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.languageId" resname="agent.chatbot.answer.languageId">
+        <source>The chatbot uses default language id %1$s.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.languageNotVisitor" resname="agent.chatbot.answer.languageNotVisitor">
+        <source>The chatbot does not automatically switch to the visitor's language.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.transcriptOn" resname="agent.chatbot.answer.transcriptOn">
+        <source>Chat transcript emails are switched on.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.transcriptOnFrom" resname="agent.chatbot.answer.transcriptOnFrom">
+        <source>Chat transcript emails are switched on (from address %1$s).</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.transcriptOff" resname="agent.chatbot.answer.transcriptOff">
+        <source>Chat transcripts are not emailed.</source>
       </trans-unit>
       <trans-unit id="agent.sync.ranOne" resname="agent.sync.ranOne">
         <source>"%1$s" was synced.</source>

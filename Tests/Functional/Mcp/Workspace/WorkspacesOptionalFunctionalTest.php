@@ -19,6 +19,7 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Tests\Functional\Mcp\Workspace;
 
+use NITSAN\NsT3AF\Agent\Context\AgentContextPresenter;
 use NITSAN\NsT3AF\Mcp\Service\DataHandlerService;
 use NITSAN\NsT3AF\Mcp\Service\WorkspaceListService;
 use NITSAN\NsT3AF\Mcp\Service\WorkspaceProvisionService;
@@ -92,6 +93,17 @@ final class WorkspacesOptionalFunctionalTest extends FunctionalTestCase
         self::assertFalse($canCreateWorkspace);
         self::assertCount(1, $workspaces);
         self::assertSame(0, $workspaces[0]['uid']);
+
+        /** @var AgentContextPresenter $agentContextPresenter */
+        $agentContextPresenter = $this->get(AgentContextPresenter::class);
+        $agentContext = $agentContextPresenter->present(['pageId' => self::SITE_ROOT_PAGE_ID], $backendUser);
+        self::assertArrayHasKey('workspace', $agentContext['details']);
+        self::assertNull($agentContext['details']['workspace']);
+        self::assertSame([], array_values(array_filter(
+            is_array($agentContext['chips'] ?? null) ? $agentContext['chips'] : [],
+            static fn(array $chip): bool => ($chip['key'] ?? '') === 'workspace',
+        )));
+        self::assertStringNotContainsString('Workspace:', AgentContextPresenter::promptBlock($agentContext));
 
         /** @var DataHandlerService $dataHandlerService */
         $dataHandlerService = $this->get(DataHandlerService::class);

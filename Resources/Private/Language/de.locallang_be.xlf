@@ -919,6 +919,14 @@
                 <source>Learn more: %1$s</source>
                 <target>Mehr erfahren: %1$s</target>
             </trans-unit>
+            <trans-unit id="agent.entitlement.freeUpgradeLead">
+                <source>You are using T3AI Free. Please upgrade to T3AI Premium to use this feature.</source>
+                <target>Sie verwenden T3AI Free. Bitte upgraden Sie auf T3AI Premium, um diese Funktion zu nutzen.</target>
+            </trans-unit>
+            <trans-unit id="agent.entitlement.freeUpgradeHint">
+                <source>Upgrade here: %1$s</source>
+                <target>Hier upgraden: %1$s</target>
+            </trans-unit>
             <trans-unit id="agent.scheduler.handoffLabel">
                 <source>Schedule this action</source>
                 <target>Diese Aktion planen</target>
@@ -1673,6 +1681,10 @@
                 <source>%1$s isn't a language of this site (available: %2$s). Nothing was changed. Pick one of the site languages.</source>
                 <target>%1$s ist keine Sprache dieser Website (verfügbar: %2$s). Es wurde nichts geändert. Bitte eine der Website-Sprachen wählen.</target>
             </trans-unit>
+            <trans-unit id="agent.language.whichTarget">
+                <source>Which language should I use?</source>
+                <target>Welche Sprache soll ich verwenden?</target>
+            </trans-unit>
             <trans-unit id="agent.queue.draftWorkspace">
                 <source>The queues are shared by the whole site and cannot be changed from a draft workspace. Switch to the Live workspace first. Nothing was added.</source>
                 <target>Die Warteschlangen gelten für die ganze Website und können nicht aus einem Entwurfs-Workspace geändert werden. Zuerst in den Live-Workspace wechseln. Es wurde nichts hinzugefügt.</target>
@@ -2068,6 +2080,10 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
             <trans-unit id="agent.write.structureOutlineUnread">
                 <source>Your custom outline could not be read, so the drafted page tree was used.</source>
                 <target>Ihre eigene Gliederung konnte nicht gelesen werden, daher wurde der Entwurf der Seitenstruktur verwendet.</target>
+            </trans-unit>
+            <trans-unit id="agent.write.articlePreviewUnread">
+                <source>Your custom text could not be read, so the drafted article was used.</source>
+                <target>Ihr eigener Text konnte nicht gelesen werden, daher wurde der Artikelentwurf verwendet.</target>
             </trans-unit>
             <trans-unit id="agent.write.structureCreatedPages">
                 <source>Created pages:</source>
@@ -2928,6 +2944,54 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
             <trans-unit id="agent.chatbot.operationNotSupported">
                 <source>Only reading or updating the chatbot settings is possible here. Deleting a chatbot or other operations are not supported.</source>
                 <target>Hier können die Chatbot-Einstellungen nur gelesen oder geändert werden. Einen Chatbot zu löschen oder andere Aktionen sind nicht möglich.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.greeting">
+                <source>The welcome message is: "%1$s".</source>
+                <target>Die Begrüßung lautet: „%1$s“.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.greetingEmpty">
+                <source>No welcome message is set.</source>
+                <target>Es ist keine Begrüßung festgelegt.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.color">
+                <source>The chatbot colour is %1$s.</source>
+                <target>Die Farbe des Chatbots ist %1$s.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.colorEmpty">
+                <source>No chatbot colour is set.</source>
+                <target>Es ist keine Chatbot-Farbe festgelegt.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.position">
+                <source>The chatbot is shown on the %1$s.</source>
+                <target>Der Chatbot wird auf der Position %1$s angezeigt.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.positionEmpty">
+                <source>No chatbot position is set.</source>
+                <target>Es ist keine Chatbot-Position festgelegt.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.languageVisitor">
+                <source>The chatbot answers in the visitor's language.</source>
+                <target>Der Chatbot antwortet in der Sprache der Besucher.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.languageId">
+                <source>The chatbot uses default language id %1$s.</source>
+                <target>Der Chatbot verwendet die Standardsprache mit der ID %1$s.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.languageNotVisitor">
+                <source>The chatbot does not automatically switch to the visitor's language.</source>
+                <target>Der Chatbot wechselt nicht automatisch in die Sprache der Besucher.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.transcriptOn">
+                <source>Chat transcript emails are switched on.</source>
+                <target>Chat-Transkripte per E-Mail sind eingeschaltet.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.transcriptOnFrom">
+                <source>Chat transcript emails are switched on (from address %1$s).</source>
+                <target>Chat-Transkripte per E-Mail sind eingeschaltet (Absenderadresse %1$s).</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.transcriptOff">
+                <source>Chat transcripts are not emailed.</source>
+                <target>Chat-Transkripte werden nicht per E-Mail gesendet.</target>
             </trans-unit>
             <trans-unit id="agent.sync.ranOne">
                 <source>"%1$s" was synced.</source>

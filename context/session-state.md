@@ -2,6 +2,22 @@
 
 *Living work log — update at end of each session. Historical detail from the pre-2026-06-08 monolithic AGENTS.md is preserved below.*
 
+## 2026-12-15 — Hide leftover Workspace UI when EXT:workspaces is missing
+
+**Done:** On `fix/security-2.0.9-scheduler-cli-authz`. Without Workspaces: AI Agent context chips / prompt omit workspace; info panel drops Workspace row and Live-or-draft section; MCP Server status bar has no Live badge; OAuth tokens table hides Workspace column. ClickUp: 14zervz3mnn, 14zervz3n21.
+
+**Last touched:** 2026-12-15
+
+---
+
+## 2026-12-11 — Hide workspace MCP tools when EXT:workspaces is missing
+
+**Done:** On `fix/security-2.0.9-scheduler-cli-authz` (PR #51). When Workspaces is not installed: `McpServerFactory` and `McpToolIntrospectorService` skip `Mcp\Tool\Workspace\*` handlers; `McpToolSchemaAugmenter` omits `workspaceId` from schemas/standard params (including dynamic tools). MCP Server toolbar no longer shows “Live (Workspaces not installed)”. ClickUp QC: 14zervz3c0u, 14zervz3c05, 14zervz3c51, 14zervz3c3y.
+
+**Last touched:** 2026-12-11
+
+---
+
 ## 2026-12-04 — Chatbot questions are the licence message while the chatbot tools are locked
 
 **Done:** While `t3ac_chatbot_settings_get` is locked (T3AC licence), a question about which chatbots exist ("Which AI chatbots are configured…", "what bots do I have", "list the chatbots", "Welche Chatbots gibt es?") and a change to the chatbot's instructions, look or visibility ("Change the chatbot instructions to…", "Hide the AI chatbot on mobile devices", colour, greeting, language, title) are answered with the licence message, as "Show the AI Chatbot settings" already was. Before, only "chatbot settings / configuration", a rename and a few behaviours (source links, visitor language, "tell the bot") matched, so the rest reached the model, which answered with training data sources, AI Search settings or a made-up menu path. New `AgentToolTurnProcessor::asksAboutChatbotWhileLocked()`, used by `chatbotSettingsNeedLicenceMessage()` (both callers, `AgentRunner::lockedChatbotReply` and `chatbotSettingsDetour`, pass locked = true). A message that names data sources, training, usage or analytics is not matched. A licensed chatbot is unchanged. Tests: `AgentLockedChatbotReplyTest`. QA retest on ai-agent14 with the licence invalid. ClickUp: 14zervyxjnv.

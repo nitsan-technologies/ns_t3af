@@ -11,6 +11,10 @@
                 <source>Your T3Planet Credits session is invalid or expired. Click Activate to sign in again.</source>
                 <target>Ihre T3Planet-Credits-Sitzung ist ungültig oder abgelaufen. CLIck Aktivieren, um sich erneut anzumelden.</target>
             </trans-unit>
+            <trans-unit id="credits.api.error.token_ip_mismatch">
+                <source>“Only allow AI from this website” is on, but this server’s IP no longer matches your T3Planet Credits account. In AI Providers, open Your credits account, turn that option off, or turn it on again from this server.</source>
+                <target>„KI nur von dieser Website zulassen“ ist aktiv, aber die IP dieses Servers stimmt nicht mehr mit Ihrem T3Planet-Credits-Konto überein. Öffnen Sie unter KI-Anbieter „Ihr Credits-Konto“, deaktivieren Sie die Option oder aktivieren Sie sie auf diesem Server erneut.</target>
+            </trans-unit>
             <trans-unit id="credits.api.error.token_ip_paid_conflict">
                 <source>This server IP already belongs to a paying T3Planet Credits account. If this site should use that account, use a claim code to connect it instead of activating a new trial.</source>
                 <target>Diese Server-IP gehört bereits zu einem zahlenden T3Planet-Credits-Konto. Wenn diese Website dieses Konto nutzen soll, verbinden Sie sie mit einem Einlösecode, anstatt einen neuen Testzeitraum zu aktivieren.</target>

@@ -978,6 +978,7 @@ final class AgentRunnerTest extends TestCase
                 new AgentLanguageResolver($this->createMock(SiteFinder::class)),
             ),
             new AgentProviderTurnErrorPresenter(),
+            new \NITSAN\NsT3AF\Credits\Service\CreditsApiErrorMessageResolver(),
         );
     }
 

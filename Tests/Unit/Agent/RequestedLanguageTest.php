@@ -31,31 +31,48 @@ final class RequestedLanguageTest extends TestCase
 {
     private const SITE = [['id' => 0, 'title' => 'English'], ['id' => 1, 'title' => 'German']];
 
+    /** @var list<array{id: int, title: string, locale: string, iso: string}> */
+    private const REGION_SITE = [
+        ['id' => 0, 'title' => 'DE', 'locale' => 'de-DE', 'iso' => 'de'],
+        ['id' => 1, 'title' => 'UK', 'locale' => 'en-GB', 'iso' => 'en'],
+        ['id' => 2, 'title' => 'US', 'locale' => 'en-US', 'iso' => 'en'],
+        ['id' => 3, 'title' => 'FR', 'locale' => 'fr-FR', 'iso' => 'fr'],
+        ['id' => 4, 'title' => 'AT', 'locale' => 'de-AT', 'iso' => 'de'],
+        ['id' => 5, 'title' => 'EN', 'locale' => 'en', 'iso' => 'en'],
+    ];
+
     /**
-     * @return iterable<string, array{string, ?string}>
+     * @return iterable<string, array{string, ?string, list<array<string, mixed>>|null}>
      */
     public static function requests(): iterable
     {
-        yield 'japanese' => ['Save a glossary term: "TYPO3" stays "TYPO3" in Japanese', 'Japanese'];
-        yield 'klingon' => ['Save the glossary term Page as Qo\'noS in Klingon', 'Klingon'];
-        yield 'french' => ['Translate this page into French', 'French'];
-        yield 'german name' => ['Übersetze diese Seite ins Japanische', 'Japanese'];
-        yield 'german' => ['Translate this page into German', null];
-        yield 'deutsch' => ['Übersetze diese Seite auf Deutsch', null];
-        yield 'term in quotes' => ['Save the glossary term "French fries" as "Pommes" in German', null];
-        yield 'site language beside other' => ['Translate the French page into German', null];
-        yield 'site language and a missing one' => ['Queue this page for translation into German and Spanish.', 'Spanish'];
-        yield 'missing then site language' => ['Queue this page for translation into Spanish und Deutsch', 'Spanish'];
-        yield 'two missing' => ['Queue this page for translation into French and Spanish.', 'French'];
-        yield 'spanish only' => ['Queue this page for translation into Spanish only.', 'Spanish'];
-        yield 'no language' => ['Translate this page', null];
+        yield 'japanese' => ['Save a glossary term: "TYPO3" stays "TYPO3" in Japanese', 'Japanese', null];
+        yield 'klingon' => ['Save the glossary term Page as Qo\'noS in Klingon', 'Klingon', null];
+        yield 'french' => ['Translate this page into French', 'French', null];
+        yield 'german name' => ['Übersetze diese Seite ins Japanische', 'Japanese', null];
+        yield 'german' => ['Translate this page into German', null, null];
+        yield 'deutsch' => ['Übersetze diese Seite auf Deutsch', null, null];
+        yield 'term in quotes' => ['Save the glossary term "French fries" as "Pommes" in German', null, null];
+        yield 'site language beside other' => ['Translate the French page into German', null, null];
+        yield 'site language and a missing one' => ['Queue this page for translation into German and Spanish.', 'Spanish', null];
+        yield 'missing then site language' => ['Queue this page for translation into Spanish und Deutsch', 'Spanish', null];
+        yield 'two missing' => ['Queue this page for translation into French and Spanish.', 'French', null];
+        yield 'spanish only' => ['Queue this page for translation into Spanish only.', 'Spanish', null];
+        yield 'no language' => ['Translate this page', null, null];
+        yield 'english on region titles' => ['Translate the whole blog in english', null, self::REGION_SITE];
+        yield 'german on region titles' => ['Translate this page into German', null, self::REGION_SITE];
+        yield 'japanese on region titles' => ['Translate this page into Japanese', 'Japanese', self::REGION_SITE];
+        yield 'english on EN title only' => ['Translate the whole blog in english', null, [['id' => 5, 'title' => 'EN']]];
     }
 
+    /**
+     * @param list<array<string, mixed>>|null $site
+     */
     #[Test]
     #[DataProvider('requests')]
-    public function namesTheMissingLanguageOnly(string $request, ?string $expected): void
+    public function namesTheMissingLanguageOnly(string $request, ?string $expected, ?array $site): void
     {
-        self::assertSame($expected, RequestedLanguage::unavailable($request, self::SITE));
+        self::assertSame($expected, RequestedLanguage::unavailable($request, $site ?? self::SITE));
     }
 
     #[Test]
@@ -66,6 +83,29 @@ final class RequestedLanguageTest extends TestCase
         self::assertFalse(RequestedLanguage::isUnavailableName('German', self::SITE));
         self::assertFalse(RequestedLanguage::isUnavailableName('Page 2', self::SITE));
         self::assertFalse(RequestedLanguage::isUnavailableName('Spanish', []));
+        self::assertFalse(RequestedLanguage::isUnavailableName('English', self::REGION_SITE));
+        self::assertFalse(RequestedLanguage::isUnavailableName('EN', self::REGION_SITE));
+        self::assertTrue(RequestedLanguage::isUnavailableName('Japanese', self::REGION_SITE));
+        self::assertTrue(RequestedLanguage::siteHas('English', self::REGION_SITE));
+        self::assertFalse(RequestedLanguage::languageHas(self::REGION_SITE[1], 'Ukrainian'));
+        self::assertTrue(RequestedLanguage::languageHas(
+            ['id' => 1, 'title' => 'UK', 'navigationTitle' => 'English UK'],
+            'English',
+        ));
+        self::assertFalse(RequestedLanguage::titleInRequest('Translate the blog at once into English', 'AT'));
+        self::assertSame(
+            ['UK', 'US', 'EN'],
+            array_column(RequestedLanguage::selected('Translate the whole blog in english', self::REGION_SITE), 'title'),
+        );
+        self::assertSame(
+            ['UK'],
+            array_column(RequestedLanguage::selected("Translate the whole blog in english\nUK", self::REGION_SITE), 'title'),
+        );
+        self::assertSame(
+            ['DE', 'AT'],
+            array_column(RequestedLanguage::selected('Translate this page into German', self::REGION_SITE), 'title'),
+        );
+        self::assertSame([], RequestedLanguage::selected('Translate this page into Japanese', self::REGION_SITE));
     }
 
     #[Test]

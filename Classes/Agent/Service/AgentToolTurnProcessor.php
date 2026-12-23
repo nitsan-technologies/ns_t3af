@@ -579,6 +579,10 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         if ($languageTurn !== null) {
             return $languageTurn;
         }
+        $languageTurn = $this->ambiguousLanguageTurn($toolName, $context, trim((string) ($body['userMessage'] ?? '')) . ' ' . $requestQuery, $correlationId);
+        if ($languageTurn !== null) {
+            return $languageTurn;
+        }
         $translateClarify = self::clarifyAmbiguousTranslateContent(
             $toolName,
             $arguments,
@@ -2304,6 +2308,98 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         }
 
         return preg_match('/\b(?:welcome|greeting|begr(?:ü|ue)(?:ß|ss)ung|colour|color|farbe|position)\b/u', $text) === 1;
+    }
+
+    /**
+     * One short answer when the editor asked about a single chatbot setting (welcome message, colour, position,
+     * language, or transcript emails). Returns null for general "show settings" or multi-field questions.
+     */
+    public static function chatbotSettingAnswer(
+        string $message,
+        mixed $details,
+        ?AgentTranslator $translator = null,
+    ): ?string {
+        if (!is_array($details) || isset($details['error'])) {
+            return null;
+        }
+        $settings = is_array($details['settings'] ?? null) ? $details['settings'] : $details;
+        $text = mb_strtolower($message);
+
+        $topics = [];
+        if (preg_match('/\b(?:welcome|greeting|begr(?:ü|ue)(?:ß|ss)ung)\b/u', $text) === 1) {
+            $topics[] = 'greeting';
+        }
+        if (preg_match('/\b(?:colour|color|farbe)\b/u', $text) === 1) {
+            $topics[] = 'color';
+        }
+        if (preg_match('/\bposition\b/u', $text) === 1) {
+            $topics[] = 'position';
+        }
+        if (preg_match('/\b(?:language|sprache)\b/u', $text) === 1) {
+            $topics[] = 'language';
+        }
+        if (preg_match('/\b(?:transcript\w*|transkript\w*|email(?:ed)?|e-mail|mail(?:ed)?)\b/u', $text) === 1) {
+            $topics[] = 'transcript';
+        }
+        if (count($topics) !== 1) {
+            return null;
+        }
+
+        $say = static function (string $key, string $fallback, array $args = []) use ($translator): string {
+            if ($translator !== null) {
+                $translated = $translator->translate($key, $args);
+                if ($translated !== '' && $translated !== $key) {
+                    return $translated;
+                }
+            }
+
+            return $args === [] ? $fallback : vsprintf($fallback, $args);
+        };
+        $isOn = static fn(mixed $value): bool => $value === true || $value === 1 || $value === '1';
+
+        return match ($topics[0]) {
+            'greeting' => (static function () use ($settings, $say): string {
+                $greeting = trim(strip_tags((string) ($settings['first_message'] ?? $settings['firstMessage'] ?? '')));
+
+                return $greeting === ''
+                    ? $say('agent.chatbot.answer.greetingEmpty', 'No welcome message is set.')
+                    : $say('agent.chatbot.answer.greeting', 'The welcome message is: "%1$s".', [$greeting]);
+            })(),
+            'color' => (static function () use ($settings, $say): string {
+                $color = trim((string) ($settings['color'] ?? ''));
+
+                return $color === ''
+                    ? $say('agent.chatbot.answer.colorEmpty', 'No chatbot colour is set.')
+                    : $say('agent.chatbot.answer.color', 'The chatbot colour is %1$s.', [$color]);
+            })(),
+            'position' => (static function () use ($settings, $say): string {
+                $position = trim((string) ($settings['position'] ?? ''));
+
+                return $position === ''
+                    ? $say('agent.chatbot.answer.positionEmpty', 'No chatbot position is set.')
+                    : $say('agent.chatbot.answer.position', 'The chatbot is shown on the %1$s.', [$position]);
+            })(),
+            'language' => (static function () use ($settings, $say, $isOn): string {
+                if ($isOn($settings['answer_in_visitor_language'] ?? $settings['answerInVisitorLanguage'] ?? 0)) {
+                    return $say('agent.chatbot.answer.languageVisitor', 'The chatbot answers in the visitor\'s language.');
+                }
+                $language = trim((string) ($settings['chatbot_language'] ?? $settings['chatbotLanguage'] ?? ''));
+
+                return $language !== ''
+                    ? $say('agent.chatbot.answer.languageId', 'The chatbot uses default language id %1$s.', [$language])
+                    : $say('agent.chatbot.answer.languageNotVisitor', 'The chatbot does not automatically switch to the visitor\'s language.');
+            })(),
+            'transcript' => (static function () use ($settings, $say, $isOn): string {
+                if (!$isOn($settings['enable_email_transcript'] ?? $settings['enableEmailTranscript'] ?? 0)) {
+                    return $say('agent.chatbot.answer.transcriptOff', 'Chat transcripts are not emailed.');
+                }
+                $from = trim((string) ($settings['email_transcript_from'] ?? $settings['emailTranscriptFrom'] ?? ''));
+
+                return $from !== ''
+                    ? $say('agent.chatbot.answer.transcriptOnFrom', 'Chat transcript emails are switched on (from address %1$s).', [$from])
+                    : $say('agent.chatbot.answer.transcriptOn', 'Chat transcript emails are switched on.');
+            })(),
+        };
     }
 
     /**
@@ -5217,6 +5313,10 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         if ($languageTurn !== null) {
             return $languageTurn;
         }
+        $languageTurn = $this->ambiguousLanguageTurn($toolName, $context, trim((string) ($body['userMessage'] ?? '')) . ' ' . $requestQuery, $correlationId);
+        if ($languageTurn !== null) {
+            return $languageTurn;
+        }
         $parsedGlossaryPair = null;
         if (strtolower($toolName) === 't3ai_glossary_save') {
             $parsedGlossaryPair = GlossaryPairRequest::parse($requestQuery);
@@ -6336,6 +6436,64 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             'role' => 'assistant',
             'content' => $message,
             'meta' => ['type' => 'error', 'tool' => $toolName, 'correlationId' => $correlationId, 'orchestratorPause' => true],
+        ];
+    }
+
+    /**
+     * One spoken language can be several site languages (UK, US, EN). Ask which one.
+     *
+     * @param array<string, mixed> $context
+     * @return array{role: string, content: string, meta: array<string, mixed>}|null
+     */
+    private function ambiguousLanguageTurn(string $toolName, array $context, string $requestQuery, string $correlationId): ?array
+    {
+        $tool = strtolower(trim($toolName));
+        if ($requestQuery === '' || $tool === 't3ai_glossary_save') {
+            return null;
+        }
+        if (!RequestedLanguage::isLanguageTool($toolName) && !RequestedLanguage::isQueueAddRequestForRemoval($toolName, $requestQuery)) {
+            return null;
+        }
+        $siteLanguages = GlossarySaveLanguage::siteLanguages($context);
+        $namedTitles = 0;
+        foreach ($siteLanguages as $language) {
+            if (RequestedLanguage::titleInRequest($requestQuery, (string) ($language['title'] ?? ''))) {
+                ++$namedTitles;
+            }
+        }
+        // "UK and US" already names the targets. Ask only when one language name fits several of them.
+        if ($namedTitles >= 2) {
+            return null;
+        }
+        $selected = RequestedLanguage::selected($requestQuery, $siteLanguages);
+        if (count($selected) < 2) {
+            return null;
+        }
+        $options = [];
+        foreach ($selected as $language) {
+            $title = trim((string) ($language['title'] ?? ''));
+            if ($title !== '') {
+                $options[] = $title;
+            }
+        }
+        if (count($options) < 2) {
+            return null;
+        }
+        $question = $this->translator->translate('agent.language.whichTarget');
+        if ($question === '' || $question === 'agent.language.whichTarget') {
+            $question = 'Which language should I use?';
+        }
+
+        return [
+            'role' => 'assistant',
+            'content' => $question,
+            'meta' => [
+                'type' => 'clarification',
+                'tool' => 'ask_clarification',
+                'options' => $options,
+                'correlationId' => $correlationId,
+                'orchestratorPause' => true,
+            ],
         ];
     }
 

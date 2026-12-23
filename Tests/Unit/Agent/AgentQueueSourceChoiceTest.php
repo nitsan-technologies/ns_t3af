@@ -1157,4 +1157,53 @@ final class AgentQueueSourceChoiceTest extends TestCase
             ),
         );
     }
+
+    #[Test]
+    public function singleChatbotSettingQuestionGetsAFocusedAnswer(): void
+    {
+        $details = [
+            'chatbotUid' => 1,
+            'settings' => [
+                'title' => 'AI Chatbot',
+                'active' => 1,
+                'first_message' => 'Welcome to Maybelline! Ask me anything.',
+                'color' => '#3a85e6',
+                'position' => 'right',
+                'answer_in_visitor_language' => 1,
+                'enable_email_transcript' => 1,
+                'email_transcript_from' => 'bot@example.com',
+                'instructions' => 'Very long internal system prompt.',
+            ],
+        ];
+
+        self::assertSame(
+            'The welcome message is: "Welcome to Maybelline! Ask me anything.".',
+            AgentToolTurnProcessor::chatbotSettingAnswer("What is the chatbot's welcome message?", $details),
+        );
+        self::assertSame(
+            'The welcome message is: "Welcome to Maybelline! Ask me anything.".',
+            AgentToolTurnProcessor::chatbotSettingAnswer('Wie lautet die Begrüßung des Chatbots?', $details),
+        );
+        self::assertSame(
+            'No welcome message is set.',
+            AgentToolTurnProcessor::chatbotSettingAnswer(
+                "What is the chatbot's welcome message?",
+                ['settings' => ['first_message' => '']],
+            ),
+        );
+        self::assertSame(
+            'The chatbot colour is #3a85e6.',
+            AgentToolTurnProcessor::chatbotSettingAnswer('What colour is the chatbot?', $details),
+        );
+        self::assertSame(
+            'Chat transcript emails are switched on (from address bot@example.com).',
+            AgentToolTurnProcessor::chatbotSettingAnswer('Are chat transcripts emailed?', $details),
+        );
+        self::assertNull(
+            AgentToolTurnProcessor::chatbotSettingAnswer('Show the chatbot settings', $details),
+        );
+        self::assertNull(
+            AgentToolTurnProcessor::chatbotSettingAnswer('What is the chatbot welcome message and colour?', $details),
+        );
+    }
 }
