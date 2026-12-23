@@ -655,6 +655,13 @@ final class AgentAjaxController
                     $message = trim($message . ' ' . $fallback);
                 }
             }
+            if (($result['articleFellBackToDraft'] ?? false) === true) {
+                $fallback = $this->translator->translate('agent.write.articlePreviewUnread');
+                if ($fallback === '' || $fallback === 'agent.write.articlePreviewUnread') {
+                    $fallback = 'Your custom text could not be read, so the drafted article was used.';
+                }
+                $message = trim($message . ' ' . $fallback);
+            }
             // Page-structure Apply: name the real tree so the follow-up does not invent the bakery list.
             $structureSummary = $this->pageStructureApplySummary($result);
             if ($structureSummary !== '') {

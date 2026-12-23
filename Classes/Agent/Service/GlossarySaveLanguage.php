@@ -49,14 +49,19 @@ final class GlossarySaveLanguage
         }
 
         $named = [];
-        foreach ($languages as $id => $title) {
-            $pattern = '/(?<![\p{L}\p{N}_])' . preg_quote($title, '/') . '(?![\p{L}\p{N}_])/iu';
-            if (preg_match($pattern, $request) === 1) {
-                $named[$id] = $title;
+        foreach (RequestedLanguage::selected($request, $siteLanguages) as $language) {
+            $id = (int) ($language['id'] ?? 0);
+            $title = $languages[$id] ?? '';
+            if ($id <= 0 || $title === '') {
+                continue;
             }
+            $named[$id] = $title;
         }
         if (count($named) === 1) {
             return ['languageUid' => (int) array_key_first($named)];
+        }
+        if (count($named) > 1) {
+            return ['options' => array_values($named)];
         }
 
         return ['options' => array_values($languages)];

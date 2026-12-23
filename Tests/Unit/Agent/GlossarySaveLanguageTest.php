@@ -91,6 +91,36 @@ final class GlossarySaveLanguageTest extends TestCase
     }
 
     #[Test]
+    public function englishOnRegionTitlesAsksWhichEnglishSiteLanguage(): void
+    {
+        $choice = GlossarySaveLanguage::resolve(
+            'Save this glossary term in English.',
+            [
+                ['id' => 0, 'title' => 'DE', 'locale' => 'de-DE', 'iso' => 'de'],
+                ['id' => 1, 'title' => 'UK', 'locale' => 'en-GB', 'iso' => 'en'],
+                ['id' => 2, 'title' => 'US', 'locale' => 'en-US', 'iso' => 'en'],
+                ['id' => 3, 'title' => 'FR', 'locale' => 'fr-FR', 'iso' => 'fr'],
+                ['id' => 5, 'title' => 'EN', 'locale' => 'en', 'iso' => 'en'],
+            ],
+        );
+
+        self::assertSame(['UK', 'US', 'EN'], $choice['options'] ?? null);
+        self::assertArrayNotHasKey('languageUid', $choice);
+
+        $picked = GlossarySaveLanguage::resolve(
+            "Save this glossary term in English.\nUK",
+            [
+                ['id' => 0, 'title' => 'DE', 'locale' => 'de-DE', 'iso' => 'de'],
+                ['id' => 1, 'title' => 'UK', 'locale' => 'en-GB', 'iso' => 'en'],
+                ['id' => 2, 'title' => 'US', 'locale' => 'en-US', 'iso' => 'en'],
+                ['id' => 3, 'title' => 'FR', 'locale' => 'fr-FR', 'iso' => 'fr'],
+                ['id' => 5, 'title' => 'EN', 'locale' => 'en', 'iso' => 'en'],
+            ],
+        );
+        self::assertSame(1, $picked['languageUid'] ?? null);
+    }
+
+    #[Test]
     public function aGlossarySaveWithoutANamedLanguageDoesNotOpenACard(): void
     {
         $translator = $this->createAgentTranslator();

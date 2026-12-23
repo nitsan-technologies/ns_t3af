@@ -42,7 +42,7 @@ use ReflectionMethod;
  */
 readonly class McpServerFactory
 {
-    public const VERSION = '2.0.9';
+    public const VERSION = '2.0.10';
 
     private const DEFAULT_SESSION_LIFETIME = 86400;
 

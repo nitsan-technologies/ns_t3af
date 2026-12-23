@@ -1372,6 +1372,9 @@
       <trans-unit id="agent.language.notAvailable" resname="agent.language.notAvailable">
         <source>%1$s isn't a language of this site (available: %2$s). Nothing was changed. Pick one of the site languages.</source>
       </trans-unit>
+      <trans-unit id="agent.language.whichTarget" resname="agent.language.whichTarget">
+        <source>Which language should I use?</source>
+      </trans-unit>
       <trans-unit id="agent.queue.draftWorkspace" resname="agent.queue.draftWorkspace">
         <source>The queues are shared by the whole site and cannot be changed from a draft workspace. Switch to the Live workspace first. Nothing was added.</source>
       </trans-unit>
@@ -1666,6 +1669,9 @@ Should I generate new suggestions? Nothing is replaced until you save one.</sour
       </trans-unit>
       <trans-unit id="agent.write.structureOutlineUnread" resname="agent.write.structureOutlineUnread">
         <source>Your custom outline could not be read, so the drafted page tree was used.</source>
+      </trans-unit>
+      <trans-unit id="agent.write.articlePreviewUnread" resname="agent.write.articlePreviewUnread">
+        <source>Your custom text could not be read, so the drafted article was used.</source>
       </trans-unit>
       <trans-unit id="agent.write.structureCreatedPages" resname="agent.write.structureCreatedPages">
         <source>Created pages:</source>

@@ -87,6 +87,41 @@ final class RequestedLanguage
         ['Klingon', 'Klingonisch'],
     ];
 
+    /** ISO 639-1 → English language name. Used for locale/iso, not for scanning the request. */
+    private const ISO = [
+        'en' => 'English',
+        'de' => 'German',
+        'fr' => 'French',
+        'es' => 'Spanish',
+        'it' => 'Italian',
+        'pt' => 'Portuguese',
+        'nl' => 'Dutch',
+        'pl' => 'Polish',
+        'ru' => 'Russian',
+        'uk' => 'Ukrainian',
+        'cs' => 'Czech',
+        'sk' => 'Slovak',
+        'hu' => 'Hungarian',
+        'ro' => 'Romanian',
+        'bg' => 'Bulgarian',
+        'el' => 'Greek',
+        'tr' => 'Turkish',
+        'sv' => 'Swedish',
+        'da' => 'Danish',
+        'no' => 'Norwegian',
+        'fi' => 'Finnish',
+        'ja' => 'Japanese',
+        'zh' => 'Chinese',
+        'ko' => 'Korean',
+        'ar' => 'Arabic',
+        'he' => 'Hebrew',
+        'hi' => 'Hindi',
+        'th' => 'Thai',
+        'vi' => 'Vietnamese',
+        'id' => 'Indonesian',
+        'la' => 'Latin',
+    ];
+
     public static function isLanguageTool(string $toolName): bool
     {
         return in_array(strtolower(trim($toolName)), self::LANGUAGE_TOOLS, true);
@@ -114,15 +149,14 @@ final class RequestedLanguage
      * The first named language the site does not have, or null. Only a request that names no site language
      * counts: "French fries in German" is about German.
      *
-     * @param list<array<string, mixed>> $siteLanguages entries with "title"
+     * @param list<array<string, mixed>> $siteLanguages entries with title and optional locale/iso
      */
     public static function unavailable(string $request, array $siteLanguages): ?string
     {
         $available = [];
         foreach ($siteLanguages as $language) {
-            $title = trim((string) ($language['title'] ?? ''));
-            if ($title !== '') {
-                $available[self::canonical($title)] = true;
+            foreach (self::identities($language) as $identity) {
+                $available[$identity] = true;
             }
         }
         if ($available === []) {
@@ -182,22 +216,152 @@ final class RequestedLanguage
     public static function isUnavailableName(string $name, array $siteLanguages): bool
     {
         $needle = mb_strtolower(trim($name));
-        $titles = array_map('mb_strtolower', array_filter(array_map(
-            static fn(array $language): string => trim((string) ($language['title'] ?? '')),
-            $siteLanguages,
-        )));
-        if ($needle === '' || $titles === [] || in_array($needle, $titles, true)) {
+        if ($needle === '' || $siteLanguages === []) {
             return false;
+        }
+        foreach ($siteLanguages as $language) {
+            if (mb_strtolower(trim((string) ($language['title'] ?? ''))) === $needle) {
+                return false;
+            }
         }
         foreach (self::LANGUAGES as $aliases) {
             foreach ($aliases as $alias) {
                 if (mb_strtolower($alias) === $needle) {
-                    return !in_array(mb_strtolower($aliases[0]), $titles, true);
+                    return !self::siteHas($aliases[0], $siteLanguages);
                 }
             }
         }
 
         return false;
+    }
+
+    /**
+     * True when a site language is this language by title, ISO, locale, or navigation title.
+     *
+     * @param array<string, mixed> $language
+     */
+    public static function languageHas(array $language, string $languageName): bool
+    {
+        return in_array(self::canonical($languageName), self::identities($language), true);
+    }
+
+    /**
+     * True when the request names this site-language title as its own word.
+     * Two-letter titles stay case-sensitive so "at" is not AT and "English" is not EN.
+     */
+    public static function titleInRequest(string $request, string $title): bool
+    {
+        $title = trim($title);
+        if ($title === '' || trim($request) === '') {
+            return false;
+        }
+        if (mb_strlen($title) <= 2) {
+            return preg_match('/(?<![\p{L}\p{N}_])' . preg_quote($title, '/') . '(?![\p{L}\p{N}_])/u', $request) === 1;
+        }
+
+        return preg_match('/(?<![\p{L}\p{N}_])' . preg_quote($title, '/') . '(?![\p{L}\p{N}_])/iu', $request) === 1;
+    }
+
+    /**
+     * Site languages the request points at. One named title wins over a language that fits several regions.
+     *
+     * @param list<array<string, mixed>> $siteLanguages
+     * @return list<array<string, mixed>>
+     */
+    public static function selected(string $request, array $siteLanguages): array
+    {
+        $titleHits = [];
+        foreach ($siteLanguages as $language) {
+            if (self::titleInRequest($request, (string) ($language['title'] ?? ''))) {
+                $titleHits[] = $language;
+            }
+        }
+        if (count($titleHits) === 1) {
+            return $titleHits;
+        }
+
+        $named = [];
+        $text = (string) preg_replace('/(["“”„\'‚‘’«»]).{0,200}?\1/u', ' ', $request);
+        $text = (string) preg_replace('/[“„«][^”“»]{0,200}[”“»]/u', ' ', $text);
+        foreach (self::LANGUAGES as $aliases) {
+            foreach ($aliases as $alias) {
+                if (preg_match(self::aliasPattern($alias), $text) === 1) {
+                    $named[] = $aliases[0];
+                    break;
+                }
+            }
+        }
+
+        $hits = [];
+        foreach ($siteLanguages as $index => $language) {
+            $id = (int) ($language['id'] ?? $index);
+            $keep = false;
+            foreach ($titleHits as $titleHit) {
+                if ($titleHit === $language) {
+                    $keep = true;
+                    break;
+                }
+            }
+            foreach ($named as $languageName) {
+                if (self::languageHas($language, $languageName)) {
+                    $keep = true;
+                    break;
+                }
+            }
+            if ($keep) {
+                $hits[$id] = $language;
+            }
+        }
+
+        return array_values($hits);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $siteLanguages
+     */
+    public static function siteHas(string $languageName, array $siteLanguages): bool
+    {
+        foreach ($siteLanguages as $language) {
+            if (self::languageHas($language, $languageName)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Canonical language keys this site language can stand for.
+     *
+     * @param array<string, mixed> $language
+     * @return list<string>
+     */
+    public static function identities(array $language): array
+    {
+        $found = [];
+        foreach (['title', 'navigationTitle'] as $key) {
+            $raw = trim((string) ($language[$key] ?? ''));
+            if ($raw === '') {
+                continue;
+            }
+            $found[self::canonical($raw)] = true;
+            $fromTitleIso = self::canonicalFromIsoTitle($raw);
+            if ($fromTitleIso !== '') {
+                $found[$fromTitleIso] = true;
+            }
+            $named = self::namedIn($raw);
+            if ($named !== '') {
+                $found[self::canonical($named)] = true;
+            }
+        }
+        foreach (['iso', 'locale', 'hreflang'] as $key) {
+            $code = self::languageCode((string) ($language[$key] ?? ''));
+            if ($code !== '' && isset(self::ISO[$code])) {
+                $found[self::canonical(self::ISO[$code])] = true;
+            }
+        }
+
+        return array_keys($found);
     }
 
     private static function aliasBody(string $alias): string
@@ -238,5 +402,27 @@ final class RequestedLanguage
         }
 
         return $needle;
+    }
+
+    /**
+     * Two-letter site titles such as EN/DE/FR. UK is a region title, not Ukrainian.
+     */
+    private static function canonicalFromIsoTitle(string $title): string
+    {
+        $needle = mb_strtolower(trim($title));
+        if ($needle === 'uk' || !isset(self::ISO[$needle])) {
+            return '';
+        }
+
+        return mb_strtolower(self::ISO[$needle]);
+    }
+
+    private static function languageCode(string $value): string
+    {
+        $normalized = strtolower(str_replace('_', '-', trim($value)));
+        $normalized = (string) preg_replace('/\..*$/', '', $normalized);
+        $part = explode('-', $normalized)[0] ?? '';
+
+        return preg_match('/^[a-z]{2,3}$/', $part) === 1 ? $part : '';
     }
 }

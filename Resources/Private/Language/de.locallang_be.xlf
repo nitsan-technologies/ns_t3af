@@ -1681,6 +1681,10 @@
                 <source>%1$s isn't a language of this site (available: %2$s). Nothing was changed. Pick one of the site languages.</source>
                 <target>%1$s ist keine Sprache dieser Website (verfügbar: %2$s). Es wurde nichts geändert. Bitte eine der Website-Sprachen wählen.</target>
             </trans-unit>
+            <trans-unit id="agent.language.whichTarget">
+                <source>Which language should I use?</source>
+                <target>Welche Sprache soll ich verwenden?</target>
+            </trans-unit>
             <trans-unit id="agent.queue.draftWorkspace">
                 <source>The queues are shared by the whole site and cannot be changed from a draft workspace. Switch to the Live workspace first. Nothing was added.</source>
                 <target>Die Warteschlangen gelten für die ganze Website und können nicht aus einem Entwurfs-Workspace geändert werden. Zuerst in den Live-Workspace wechseln. Es wurde nichts hinzugefügt.</target>
@@ -2076,6 +2080,10 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
             <trans-unit id="agent.write.structureOutlineUnread">
                 <source>Your custom outline could not be read, so the drafted page tree was used.</source>
                 <target>Ihre eigene Gliederung konnte nicht gelesen werden, daher wurde der Entwurf der Seitenstruktur verwendet.</target>
+            </trans-unit>
+            <trans-unit id="agent.write.articlePreviewUnread">
+                <source>Your custom text could not be read, so the drafted article was used.</source>
+                <target>Ihr eigener Text konnte nicht gelesen werden, daher wurde der Artikelentwurf verwendet.</target>
             </trans-unit>
             <trans-unit id="agent.write.structureCreatedPages">
                 <source>Created pages:</source>
