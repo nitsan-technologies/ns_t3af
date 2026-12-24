@@ -2379,15 +2379,16 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             return null;
         }
 
-        $say = static function (string $key, string $fallback, array $args = []) use ($translator): string {
+        $say = static function (string $key, string $fallback, int|string ...$args) use ($translator): string {
+            $argList = array_values($args);
             if ($translator !== null) {
-                $translated = $translator->translate($key, $args);
+                $translated = $translator->translate($key, $argList);
                 if ($translated !== '' && $translated !== $key) {
                     return $translated;
                 }
             }
 
-            return $args === [] ? $fallback : vsprintf($fallback, $args);
+            return $argList === [] ? $fallback : vsprintf($fallback, $argList);
         };
         $isOn = static fn(mixed $value): bool => $value === true || $value === 1 || $value === '1';
 
@@ -2397,21 +2398,21 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
 
                 return $greeting === ''
                     ? $say('agent.chatbot.answer.greetingEmpty', 'No welcome message is set.')
-                    : $say('agent.chatbot.answer.greeting', 'The welcome message is: "%1$s".', [$greeting]);
+                    : $say('agent.chatbot.answer.greeting', 'The welcome message is: "%1$s".', $greeting);
             })(),
             'color' => (static function () use ($settings, $say): string {
                 $color = trim((string) ($settings['color'] ?? ''));
 
                 return $color === ''
                     ? $say('agent.chatbot.answer.colorEmpty', 'No chatbot colour is set.')
-                    : $say('agent.chatbot.answer.color', 'The chatbot colour is %1$s.', [$color]);
+                    : $say('agent.chatbot.answer.color', 'The chatbot colour is %1$s.', $color);
             })(),
             'position' => (static function () use ($settings, $say): string {
                 $position = trim((string) ($settings['position'] ?? ''));
 
                 return $position === ''
                     ? $say('agent.chatbot.answer.positionEmpty', 'No chatbot position is set.')
-                    : $say('agent.chatbot.answer.position', 'The chatbot is shown on the %1$s.', [$position]);
+                    : $say('agent.chatbot.answer.position', 'The chatbot is shown on the %1$s.', $position);
             })(),
             'language' => (static function () use ($settings, $say, $isOn): string {
                 if ($isOn($settings['answer_in_visitor_language'] ?? $settings['answerInVisitorLanguage'] ?? 0)) {
@@ -2420,7 +2421,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
                 $language = trim((string) ($settings['chatbot_language'] ?? $settings['chatbotLanguage'] ?? ''));
 
                 return $language !== ''
-                    ? $say('agent.chatbot.answer.languageId', 'The chatbot uses default language id %1$s.', [$language])
+                    ? $say('agent.chatbot.answer.languageId', 'The chatbot uses default language id %1$s.', $language)
                     : $say('agent.chatbot.answer.languageNotVisitor', 'The chatbot does not automatically switch to the visitor\'s language.');
             })(),
             'transcript' => (static function () use ($settings, $say, $isOn): string {
@@ -2430,7 +2431,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
                 $from = trim((string) ($settings['email_transcript_from'] ?? $settings['emailTranscriptFrom'] ?? ''));
 
                 return $from !== ''
-                    ? $say('agent.chatbot.answer.transcriptOnFrom', 'Chat transcript emails are switched on (from address %1$s).', [$from])
+                    ? $say('agent.chatbot.answer.transcriptOnFrom', 'Chat transcript emails are switched on (from address %1$s).', $from)
                     : $say('agent.chatbot.answer.transcriptOn', 'Chat transcript emails are switched on.');
             })(),
         };
