@@ -3049,6 +3049,10 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
                 <source>Saved in this conversation: %1$s.</source>
                 <target>In diesem Gespräch gespeichert: %1$s.</target>
             </trans-unit>
+            <trans-unit id="agent.conversation.undone">
+                <source>Undone afterwards: %1$s.</source>
+                <target>Danach rückgängig gemacht: %1$s.</target>
+            </trans-unit>
             <trans-unit id="agent.chatbot.whichOne">
                 <source>Which chatbot should I use?</source>
                 <target>Welchen Chatbot soll ich verwenden?</target>

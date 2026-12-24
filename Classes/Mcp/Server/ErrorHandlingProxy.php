@@ -115,14 +115,15 @@ final class ErrorHandlingProxy
         if ($message === '') {
             return null;
         }
-        if (preg_match('#(?:^|[\\s"\'])(?:/var/|/home/|/tmp/|/Users/|\\\\\\\\|[A-Za-z]:\\\\)#', $message) === 1) {
-            return null;
-        }
+        // A PHP warning names the file path; the fixed sentence below shows no path.
         if (str_contains($message, 'Undefined array key')) {
             return 'The target page or record was not found.';
         }
+        if (preg_match('#(?:^|[\\s"\'])(?:/var/|/home/|/tmp/|/Users/|\\\\\\\\|[A-Za-z]:\\\\)#', $message) === 1) {
+            return null;
+        }
         if (preg_match(
-            '/already exists|is invalid|not allowed|no permission|not found|outside your file mounts'
+            '/already exists|is invalid|not allowed|no permission|access denied|not found|outside your file mounts'
             . '|Not an offline version|Link type|Folder "|File name |does not exist|is used in/i',
             $message,
         ) === 1) {

@@ -2396,6 +2396,9 @@ Should I generate new suggestions? Nothing is replaced until you save one.</sour
       <trans-unit id="agent.conversation.saved" resname="agent.conversation.saved">
         <source>Saved in this conversation: %1$s.</source>
       </trans-unit>
+      <trans-unit id="agent.conversation.undone" resname="agent.conversation.undone">
+        <source>Undone afterwards: %1$s.</source>
+      </trans-unit>
       <trans-unit id="agent.chatbot.whichOne" resname="agent.chatbot.whichOne">
         <source>Which chatbot should I use?</source>
       </trans-unit>

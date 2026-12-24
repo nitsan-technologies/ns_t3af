@@ -188,6 +188,15 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
                         $sentence = 'Nothing was saved in this conversation.';
                     }
                 }
+                $undone = AgentToolTurnProcessor::undoneChangesInConversation($historyMessages);
+                if ($undone !== []) {
+                    $undoneList = implode('; ', $undone);
+                    $undoneSentence = $this->translator->translate('agent.conversation.undone', [$undoneList]);
+                    if ($undoneSentence === '' || $undoneSentence === 'agent.conversation.undone') {
+                        $undoneSentence = 'Undone afterwards: ' . $undoneList . '.';
+                    }
+                    $sentence .= ' ' . $undoneSentence;
+                }
 
                 return $this->single($emitEvent, [
                     'role' => 'assistant',

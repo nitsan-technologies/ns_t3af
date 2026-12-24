@@ -227,6 +227,36 @@ final class AgentQueueSourceChoiceTest extends TestCase
                 ],
             ]]),
         );
+        $undoneHistory = [
+            [
+                'role' => 'assistant',
+                'meta' => [
+                    'type' => 'inline_draft',
+                    'changeId' => 'chg-1',
+                    'undone' => true,
+                    'draft' => ['applied' => true, 'editorLabel' => 'Changed header to Edited'],
+                ],
+            ],
+            [
+                'role' => 'assistant',
+                'meta' => [
+                    'type' => 'tool_result',
+                    'tool' => 't3cs_save_datasource',
+                    'success' => true,
+                    'autoRan' => false,
+                    'details' => ['dataId' => 25, 'type' => 'text', 'typeValue' => 'Wash your face.'],
+                ],
+            ],
+        ];
+        self::assertSame(['Changed header to Edited'], AgentToolTurnProcessor::undoneChangesInConversation($undoneHistory));
+        self::assertSame(
+            'Saved in this conversation: data source uid 25 (text) text "Wash your face.". Undone afterwards: Changed header to Edited.',
+            AgentToolTurnProcessor::conversationChangeSummary($undoneHistory),
+        );
+        self::assertSame(
+            'Nothing was saved in this conversation. Undone afterwards: Changed header to Edited.',
+            AgentToolTurnProcessor::conversationChangeSummary([$undoneHistory[0]]),
+        );
         self::assertSame(8, AgentToolTurnProcessor::namedSyncDecision(
             'Sync that one now',
             [['uid' => 8, 'name' => 'Asus', 'type' => 'sitemap']],

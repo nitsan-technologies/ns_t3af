@@ -1744,19 +1744,46 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
     }
 
     /**
+     * Applied changes that were undone afterwards, by their card label.
+     *
+     * @param list<array<string, mixed>> $history
+     * @return list<string>
+     */
+    public static function undoneChangesInConversation(array $history): array
+    {
+        $undone = [];
+        foreach ($history as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $meta = is_array($entry['meta'] ?? null) ? $entry['meta'] : [];
+            if (($meta['undone'] ?? false) !== true) {
+                continue;
+            }
+            $draft = is_array($meta['draft'] ?? null) ? $meta['draft'] : [];
+            $label = trim((string) ($draft['editorLabel'] ?? $meta['editorLabel'] ?? $meta['toolCallLabel'] ?? ''));
+            $undone[] = $label !== '' ? $label : 'a change';
+        }
+
+        return array_values(array_unique($undone));
+    }
+
+    /**
      * @param list<array<string, mixed>> $history
      */
     public static function conversationChangeSummary(array $history): string
     {
         $items = self::appliedChangesInConversation($history);
+        $undone = self::undoneChangesInConversation($history);
+        $undoneNote = $undone !== [] ? ' Undone afterwards: ' . implode('; ', $undone) . '.' : '';
         if ($items !== []) {
-            return 'Saved in this conversation: ' . implode('; ', $items) . '.';
+            return 'Saved in this conversation: ' . implode('; ', $items) . '.' . $undoneNote;
         }
         if (self::latestSaveFailed($history)) {
             return 'Nothing was saved in this conversation. The data source was not created, so it was not activated or synced.';
         }
 
-        return 'Nothing was saved in this conversation.';
+        return 'Nothing was saved in this conversation.' . $undoneNote;
     }
 
     /**
@@ -2052,6 +2079,10 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
     {
         if (preg_match("/with the text\\s+['\"]([^'\"]+)['\"]/iu", $text, $match) === 1) {
             return trim((string) $match[1]);
+        }
+        // "with the text: Our shop is open …" has no quotes; the rest of the message is the text.
+        if (preg_match('/with the text\s*:\s*(.+)$/isu', $text, $match) === 1) {
+            return trim((string) $match[1], " \t\n\r'\"“”");
         }
 
         return '';
@@ -2828,7 +2859,7 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
                 'tool' => 't3cs_save_datasource',
                 'arguments' => self::withRequestedInterval([
                     'operation' => 'update',
-                    'dataId' => 0,
+                    'dataId' => self::explicitDatasourceUid($message),
                     'description' => $description,
                 ], $message),
             ];
@@ -3240,6 +3271,10 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
     public static function datasourceDescriptionName(string $message): string
     {
         $quoted = self::quotedNames($message);
+        // "… data source with uid 13 to 'X'": the uid names the source, the only quote is the description.
+        if (count($quoted) < 2 && self::explicitDatasourceUid($message) > 0) {
+            return '';
+        }
 
         return $quoted[0] ?? '';
     }
@@ -3249,6 +3284,9 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         $quoted = self::quotedNames($message);
         if (count($quoted) >= 2) {
             return $quoted[count($quoted) - 1];
+        }
+        if (count($quoted) === 1 && self::explicitDatasourceUid($message) > 0) {
+            return $quoted[0];
         }
 
         return '';
@@ -3264,6 +3302,10 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
     {
         $name = self::datasourceDescriptionName($message);
         $description = self::datasourceDescriptionText($message);
+        $uid = self::explicitDatasourceUid($message);
+        if ($name === '' && $uid > 0) {
+            return ['status' => 'use', 'dataId' => $uid, 'description' => $description, 'name' => '', 'ids' => [$uid]];
+        }
         $ids = $name === '' ? [] : self::exactSourceIdsByName($name, $sources);
         $status = count($ids) === 1 ? 'use' : ($ids === [] ? 'missing' : 'ask');
 

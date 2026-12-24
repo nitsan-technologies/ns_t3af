@@ -160,4 +160,38 @@ final class AgentDatasourceFollowUpTest extends TestCase
         self::assertSame(3, $update['dataId']);
         self::assertSame(0, $update['activate'] ?? null);
     }
+
+    #[Test]
+    public function aDescriptionByUidUsesTheOnlyQuoteAsTheDescription(): void
+    {
+        $message = "Set the description of the data source with uid 13 to 'MT undo test'.";
+
+        self::assertSame('MT undo test', AgentToolTurnProcessor::datasourceDescriptionText($message));
+        self::assertSame('', AgentToolTurnProcessor::datasourceDescriptionName($message));
+        $update = AgentToolTurnProcessor::describedSourceUpdate($message, self::SOURCES);
+        self::assertSame('use', $update['status']);
+        self::assertSame(13, $update['dataId']);
+        self::assertSame('MT undo test', $update['description']);
+    }
+
+    #[Test]
+    public function aDescriptionByQuotedNameStillNeedsTwoQuotes(): void
+    {
+        $named = "Set the description of the data source 'QA Gap Renamed' to 'Opening hours'.";
+        self::assertSame('Opening hours', AgentToolTurnProcessor::datasourceDescriptionText($named));
+        self::assertSame(4, AgentToolTurnProcessor::describedSourceUpdate($named, self::SOURCES)['dataId']);
+        self::assertSame('', AgentToolTurnProcessor::datasourceDescriptionText("Set the description of 'QA Gap Renamed'."));
+    }
+
+    #[Test]
+    public function aTextAfterAColonIsTheTextOfTheSource(): void
+    {
+        self::assertSame(
+            'Our shop is open Monday to Friday from 9 to 18.',
+            AgentToolTurnProcessor::textBodyInRequest('Create a data source called QA text with the text: Our shop is open Monday to Friday from 9 to 18.'),
+        );
+        self::assertSame('Wash your face.', AgentToolTurnProcessor::textBodyInRequest("Create a text source with the text 'Wash your face.'"));
+        self::assertSame('Hello', AgentToolTurnProcessor::textBodyInRequest('Add a text source with the text: "Hello"'));
+        self::assertSame('', AgentToolTurnProcessor::textBodyInRequest('Create a text data source'));
+    }
 }
