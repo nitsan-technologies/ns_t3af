@@ -866,7 +866,10 @@ final class AgentQueueSourceChoiceTest extends TestCase
 
         $why = 'show me the pages that failed to learn and why';
         self::assertTrue(AgentToolTurnProcessor::asksWhyTrainingFailed($why));
-        self::assertNull(AgentToolTurnProcessor::directToolRequest($why));
+        $whyPlan = AgentToolTurnProcessor::directToolRequest($why);
+        self::assertSame('t3cs_list_queue_items', $whyPlan['tool'] ?? null);
+        self::assertSame('Failed', $whyPlan['arguments']['status'] ?? null);
+        self::assertSame(0, (int) ($whyPlan['arguments']['dataId'] ?? -1));
 
         $sources = [
             ['uid' => 11, 'name' => 'Maybelline blush types', 'type' => 'web_pages'],

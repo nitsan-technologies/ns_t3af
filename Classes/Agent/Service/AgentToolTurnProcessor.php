@@ -911,6 +911,20 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         }
 
         $sourceQuestion = self::SOURCE_QUESTION[$toolName] ?? null;
+        if (
+            $toolName === 't3cs_list_queue_items'
+            && $this->sourceIdIsMissing($toolName, $arguments)
+            && strcasecmp(trim((string) ($arguments['status'] ?? '')), 'Failed') === 0
+        ) {
+            $resolved = $this->resolveFailedQueueAcrossSources($context, $correlationId, $arguments);
+            if ($resolved['turn'] !== null) {
+                return $resolved['turn'];
+            }
+            $arguments['dataId'] = $resolved['dataId'];
+            $body['arguments'] = $arguments;
+
+            return null;
+        }
         if ($sourceQuestion !== null && $this->sourceIdIsMissing($toolName, $arguments)) {
             $resolved = $this->resolveMissingQueueSource($context, $correlationId, $sourceQuestion, $toolName, $arguments);
             if ($resolved['turn'] !== null) {
@@ -2832,10 +2846,13 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
             ];
         }
 
-        // "Which pages failed and why?" needs t3cs_list_datasources + t3cs_list_queue_items (status Failed)
-        // to show the failed pages and their stored errorMessage; t3cs_training_summary only has counts.
+        // "Which pages failed and why?" always lists Failed queue items with their stored errorMessage;
+        // missing dataId is resolved across failing sources without asking "which source?".
         if (self::asksWhyTrainingFailed($message)) {
-            return null;
+            return [
+                'tool' => 't3cs_list_queue_items',
+                'arguments' => ['dataId' => 0, 'status' => 'Failed'],
+            ];
         }
 
         if (self::asksAboutUsageAnalytics($message)) {
@@ -4761,6 +4778,140 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
      * @param array<string, mixed> $pendingArguments
      * @return array{turn: array{role: string, content: string, meta: array<string, mixed>}|null, dataId: int}
      */
+    /**
+     * For "which pages failed and why?" without a datasource, look up which sources have Failed
+     * items via t3cs_training_summary so the agent never asks "which source?" or dumps Completed rows.
+     *
+     * @param array<string, mixed> $context
+     * @param array<string, mixed> $arguments
+     * @return array{turn: ?array{role: string, content: string, meta: array<string, mixed>}, dataId: int}
+     */
+    private function resolveFailedQueueAcrossSources(
+        array $context,
+        string $correlationId,
+        array $arguments,
+    ): array {
+        $rootPageId = $this->listingRootPageId($context);
+        if ($rootPageId <= 0) {
+            return ['turn' => $this->queueNotice($this->translator->translate('agent.queue.noSite'), $correlationId), 'dataId' => 0];
+        }
+
+        $summary = $this->playgroundService->invoke('t3cs_training_summary', [
+            'rootPageId' => $rootPageId,
+            'dataId' => 0,
+        ]);
+        $payload = $summary['result'] ?? null;
+        if (is_string($payload)) {
+            $decoded = json_decode($payload, true);
+            $payload = is_array($decoded) ? $decoded : null;
+        }
+        if (($summary['success'] ?? false) !== true || !is_array($payload)) {
+            $message = trim((string) ($summary['message'] ?? ''));
+
+            return [
+                'turn' => $this->queueNotice(
+                    $message !== '' ? $message : $this->translator->translate('agent.queue.noSources'),
+                    $correlationId,
+                ),
+                'dataId' => 0,
+            ];
+        }
+
+        $failingSources = [];
+        foreach (self::listOfMaps($payload['sources'] ?? null) as $source) {
+            $uid = (int) ($source['dataId'] ?? $source['uid'] ?? 0);
+            $queue = is_array($source['queue'] ?? null) ? $source['queue'] : [];
+            $failed = (int) ($queue['failed'] ?? 0);
+            if ($uid > 0 && $failed > 0) {
+                $failingSources[] = [
+                    'dataId' => $uid,
+                    'name' => trim((string) ($source['name'] ?? '')),
+                    'failed' => $failed,
+                ];
+            }
+        }
+
+        if ($failingSources === []) {
+            return [
+                'turn' => $this->queueNotice('There are no failed training items for this site.', $correlationId),
+                'dataId' => 0,
+            ];
+        }
+
+        if (count($failingSources) === 1) {
+            return ['turn' => null, 'dataId' => $failingSources[0]['dataId']];
+        }
+
+        $limit = max(1, min(500, (int) ($arguments['limit'] ?? 100)));
+        $combinedItems = [];
+        $totalCount = 0;
+        $truncated = false;
+        foreach ($failingSources as $source) {
+            $listed = $this->playgroundService->invoke('t3cs_list_queue_items', [
+                'dataId' => $source['dataId'],
+                'status' => 'Failed',
+                'limit' => $limit,
+            ]);
+            $listPayload = $listed['result'] ?? null;
+            if (is_string($listPayload)) {
+                $decoded = json_decode($listPayload, true);
+                $listPayload = is_array($decoded) ? $decoded : null;
+            }
+            if (($listed['success'] ?? false) !== true || !is_array($listPayload)) {
+                continue;
+            }
+            $totalCount += (int) ($listPayload['totalMatched'] ?? $source['failed']);
+            if (($listPayload['truncated'] ?? false) === true) {
+                $truncated = true;
+            }
+            foreach (self::listOfMaps($listPayload['items'] ?? null) as $item) {
+                if (count($combinedItems) >= $limit) {
+                    $truncated = true;
+                    break;
+                }
+                $combinedItems[] = $item;
+            }
+        }
+
+        $combined = [
+            'statusFilter' => 'Failed',
+            'totalCount' => $totalCount,
+            'count' => count($combinedItems),
+            'truncated' => $truncated,
+            'items' => $combinedItems,
+        ];
+        $pageId = (int) ($context['pageId'] ?? 0);
+        $presented = $this->toolResultPresenter->present(
+            't3cs_list_queue_items',
+            $combined,
+            true,
+            '',
+            $pageId > 0 ? $pageId : null,
+            false,
+        );
+
+        return [
+            'turn' => [
+                'role' => 'assistant',
+                'content' => (string) $presented['summary'],
+                'meta' => [
+                    'type' => 'tool_result',
+                    'tool' => 't3cs_list_queue_items',
+                    'autoRan' => true,
+                    'severity' => ToolSeverity::Read->value,
+                    'success' => (bool) $presented['success'],
+                    'summary' => (string) $presented['summary'],
+                    'llmSummary' => $presented['llmSummary'],
+                    'facts' => $presented['facts'],
+                    'error' => $presented['error'],
+                    'readWithoutConfirmation' => true,
+                    'correlationId' => $correlationId,
+                ],
+            ],
+            'dataId' => 0,
+        ];
+    }
+
     private function resolveMissingQueueSource(
         array $context,
         string $correlationId,
