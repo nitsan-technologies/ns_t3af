@@ -1201,7 +1201,10 @@ class ProviderDrawer {
     }
 
     const row = button.closest('[data-aiu-provider-row]');
-    const statusCell = row?.querySelector('[data-aiu-provider-status]');
+    // A disabled provider keeps its "Disabled" badge; the test result is shown in the notification only.
+    const statusCell = row?.classList.contains('aiu-provider-row--inactive')
+      ? null
+      : row?.querySelector('[data-aiu-provider-status]');
     const startedAt = Date.now();
     const minAnimMs = 900;
 

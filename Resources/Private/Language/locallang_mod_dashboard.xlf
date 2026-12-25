@@ -2179,6 +2179,9 @@
       <trans-unit id="dashboard.provider.status.offline" resname="dashboard.provider.status.offline">
         <source>Inactive</source>
       </trans-unit>
+      <trans-unit id="dashboard.provider.status.disabled" resname="dashboard.provider.status.disabled">
+        <source>Disabled</source>
+      </trans-unit>
       <trans-unit id="dashboard.provider.lastUsed" resname="dashboard.provider.lastUsed">
         <source>last used: %s</source>
       </trans-unit>
