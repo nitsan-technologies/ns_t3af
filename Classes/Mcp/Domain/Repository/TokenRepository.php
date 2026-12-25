@@ -380,6 +380,77 @@ readonly class TokenRepository
         );
     }
 
+    /**
+     * Revoke active tokens issued through registered OAuth clients.
+     * Personal, n8n, Manus, and mcp-remote tokens use other client ids and stay active.
+     */
+    public function revokeAuthorizationCodeTokensForUser(int $beUserUid): int
+    {
+        $clientQuery = $this->connectionPool->getQueryBuilderForTable('tx_nst3af_oauth_client');
+        $clientQuery->getRestrictions()->removeAll();
+        $clientIds = $clientQuery
+            ->select('client_id')
+            ->from('tx_nst3af_oauth_client')
+            ->executeQuery()
+            ->fetchFirstColumn();
+        $clientIds = array_values(array_filter(array_map(strval(...), $clientIds)));
+        if ($clientIds === []) {
+            return 0;
+        }
+
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::TABLE);
+        $queryBuilder->getRestrictions()->removeAll();
+
+        return (int) $queryBuilder
+            ->update(self::TABLE)
+            ->set('revoked', 1)
+            ->where(
+                $queryBuilder->expr()->eq('be_user', $queryBuilder->createNamedParameter($beUserUid, ParameterType::INTEGER)),
+                $queryBuilder->expr()->eq('revoked', $queryBuilder->createNamedParameter(0, ParameterType::INTEGER)),
+                $queryBuilder->expr()->in(
+                    'client_id',
+                    $queryBuilder->createNamedParameter($clientIds, \Doctrine\DBAL\ArrayParameterType::STRING),
+                ),
+            )
+            ->executeStatement();
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function findUserIdsWithActiveAuthorizationCodeTokens(): array
+    {
+        $clientQuery = $this->connectionPool->getQueryBuilderForTable('tx_nst3af_oauth_client');
+        $clientQuery->getRestrictions()->removeAll();
+        $clientIds = $clientQuery
+            ->select('client_id')
+            ->from('tx_nst3af_oauth_client')
+            ->executeQuery()
+            ->fetchFirstColumn();
+        $clientIds = array_values(array_filter(array_map(strval(...), $clientIds)));
+        if ($clientIds === []) {
+            return [];
+        }
+
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::TABLE);
+        $queryBuilder->getRestrictions()->removeAll();
+        $rows = $queryBuilder
+            ->select('be_user')
+            ->from(self::TABLE)
+            ->where(
+                $queryBuilder->expr()->eq('revoked', $queryBuilder->createNamedParameter(0, ParameterType::INTEGER)),
+                $queryBuilder->expr()->in(
+                    'client_id',
+                    $queryBuilder->createNamedParameter($clientIds, \Doctrine\DBAL\ArrayParameterType::STRING),
+                ),
+            )
+            ->groupBy('be_user')
+            ->executeQuery()
+            ->fetchFirstColumn();
+
+        return array_values(array_map(intval(...), $rows));
+    }
+
     public function revokeAllForUser(int $beUserUid): int
     {
         $connection = $this->connectionPool->getConnectionForTable(self::TABLE);
