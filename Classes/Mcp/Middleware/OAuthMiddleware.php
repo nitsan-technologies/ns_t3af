@@ -28,6 +28,7 @@ use Doctrine\DBAL\ParameterType;
 
 use const JSON_THROW_ON_ERROR;
 
+use NITSAN\NsT3AF\Mcp\Authentication\OAuthMfaService;
 use NITSAN\NsT3AF\Mcp\Domain\Repository\ClientRepository;
 use NITSAN\NsT3AF\Mcp\OAuth\AuthorizationService;
 use NITSAN\NsT3AF\Mcp\OAuth\OAuthAuthorizePageRenderer;
@@ -66,6 +67,7 @@ readonly class OAuthMiddleware implements MiddlewareInterface
         private OAuthClientLabelResolver $clientLabelResolver,
         private OAuthRedirectUriPolicy $redirectUriPolicy,
         private WorkspacePreferenceService $workspacePreferenceService,
+        private OAuthMfaService $oauthMfaService,
         private ResponseFactoryInterface $responseFactory,
         private StreamFactoryInterface $streamFactory,
         private LoggerInterface $logger,
@@ -225,75 +227,161 @@ readonly class OAuthMiddleware implements MiddlewareInterface
             return $this->redirectOAuthError($redirectUri, (string) ($body['state'] ?? ''), 'access_denied', 'Authorization denied by user');
         }
 
-        $username = (string) ($body['username'] ?? '');
-        $password = (string) ($body['password'] ?? '');
         $codeChallenge = (string) ($body['code_challenge'] ?? '');
         $codeChallengeMethod = (string) ($body['code_challenge_method'] ?? '');
         $state = (string) ($body['state'] ?? '');
+        $params = [
+            'client_id' => $clientId,
+            'redirect_uri' => $redirectUri,
+            'code_challenge' => $codeChallenge,
+            'code_challenge_method' => $codeChallengeMethod,
+            'state' => $state,
+            'response_type' => 'code',
+        ];
 
-        $beUserUid = $this->authenticateBackendUser($username, $password);
-        if ($beUserUid === null) {
-            $clientName = $this->clientLabelResolver->resolve(
-                $clientId,
-                '',
-                $redirectUri,
-            );
-
-            $newCsrfToken = bin2hex(random_bytes(32));
-            $params = [
-                'client_id' => $clientId,
-                'redirect_uri' => $redirectUri,
-                'code_challenge' => $codeChallenge,
-                'code_challenge_method' => $codeChallengeMethod,
-                'state' => $state,
-                'response_type' => 'code',
-            ];
-
-            $html = $this->authorizePageRenderer->render(
-                $clientName,
-                $params,
-                $newCsrfToken,
-                'Invalid username or password.',
-                $this->resolveAuthorizeScopeDisplay($params),
-            );
-
-            return $this->responseFactory->createResponse(200)
-                ->withHeader('Content-Type', 'text/html; charset=utf-8')
-                ->withHeader('X-Frame-Options', 'DENY')
-                ->withHeader('Content-Security-Policy', "frame-ancestors 'none'")
-                ->withHeader('Set-Cookie', sprintf(
-                    'mcp_csrf=%s; Path=%s; HttpOnly; SameSite=Strict; Secure; Max-Age=600',
-                    $newCsrfToken,
-                    $this->pathProvider->getOAuthCookiePath(),
-                ))
-                ->withBody($this->streamFactory->createStream($html));
+        if (($body['mfa_step'] ?? '') === '1') {
+            return $this->completeMfaAuthorize($request, $params);
         }
 
+        $username = (string) ($body['username'] ?? '');
+        $password = (string) ($body['password'] ?? '');
+        $beUserUid = $this->authenticateBackendUser($username, $password);
+        if ($beUserUid === null) {
+            return $this->renderAuthorizeForm($params, 'Invalid username or password.');
+        }
+
+        $backendUser = $this->oauthMfaService->loadUser($beUserUid);
+        if ($backendUser === null) {
+            return $this->renderAuthorizeForm($params, 'Invalid username or password.');
+        }
+        if ($this->oauthMfaService->setupRequired($backendUser)) {
+            return $this->renderAuthorizeForm($params, 'Complete MFA setup in the TYPO3 backend before authorizing MCP access.');
+        }
+        if ($this->oauthMfaService->hasActiveProviders($backendUser)) {
+            return $this->renderMfaForm($params, $beUserUid, '');
+        }
+
+        return $this->issueAuthorizationRedirect($params, $beUserUid);
+    }
+
+    /**
+     * @param array<string, string> $params
+     */
+    private function completeMfaAuthorize(ServerRequestInterface $request, array $params): ResponseInterface
+    {
+        $beUserUid = $this->oauthMfaService->readPendingUserUid($request, $params);
+        $backendUser = $beUserUid !== null ? $this->oauthMfaService->loadUser($beUserUid) : null;
+        if ($backendUser === null || !$this->oauthMfaService->hasActiveProviders($backendUser)) {
+            return $this->renderAuthorizeForm($params, 'Invalid username or password.');
+        }
+        if (!$this->oauthMfaService->verify($request, $backendUser)) {
+            return $this->renderMfaForm($params, $beUserUid, 'Invalid authentication code.');
+        }
+
+        return $this->issueAuthorizationRedirect($params, $beUserUid);
+    }
+
+    /**
+     * @param array<string, string> $params
+     */
+    private function issueAuthorizationRedirect(array $params, int $beUserUid): ResponseInterface
+    {
         try {
             $workspaceId = $this->workspacePreferenceService->getForUser($beUserUid);
             $code = $this->authorizationService->createAuthorizationCode(
-                $clientId,
+                $params['client_id'],
                 $beUserUid,
-                $codeChallenge,
-                $codeChallengeMethod,
-                $redirectUri,
+                $params['code_challenge'],
+                $params['code_challenge_method'],
+                $params['redirect_uri'],
                 $workspaceId,
             );
         } catch (\RuntimeException $e) {
             return $this->oauthServerErrorResponse($e, 'authorize_code_creation');
         }
 
-        $redirectTarget = $redirectUri . '?' . http_build_query(array_filter([
+        $redirectTarget = $params['redirect_uri'] . '?' . http_build_query(array_filter([
             'code' => $code,
-            'state' => $state !== '' ? $state : null,
+            'state' => $params['state'] !== '' ? $params['state'] : null,
         ]));
 
         return $this->responseFactory->createResponse(302)
             ->withHeader('Location', $redirectTarget)
-            ->withHeader('Set-Cookie', sprintf(
-                'mcp_csrf=; Path=%s; HttpOnly; SameSite=Strict; Secure; Max-Age=0',
+            ->withAddedHeader('Set-Cookie', $this->expiredCookie('mcp_csrf'))
+            ->withAddedHeader('Set-Cookie', $this->expiredCookie(OAuthMfaService::COOKIE_NAME));
+    }
+
+    /**
+     * @param array<string, string> $params
+     */
+    private function renderAuthorizeForm(array $params, string $errorMessage): ResponseInterface
+    {
+        $csrfToken = bin2hex(random_bytes(32));
+        $clientName = $this->clientLabelResolver->resolve($params['client_id'], '', $params['redirect_uri']);
+        $html = $this->authorizePageRenderer->render(
+            $clientName,
+            $params,
+            $csrfToken,
+            $errorMessage,
+            $this->resolveAuthorizeScopeDisplay($params),
+        );
+
+        return $this->authorizeHtmlResponse($html)
+            ->withAddedHeader('Set-Cookie', $this->csrfCookie($csrfToken));
+    }
+
+    /**
+     * @param array<string, string> $params
+     */
+    private function renderMfaForm(array $params, int $beUserUid, string $errorMessage): ResponseInterface
+    {
+        $csrfToken = bin2hex(random_bytes(32));
+        $clientName = $this->clientLabelResolver->resolve($params['client_id'], '', $params['redirect_uri']);
+        $html = $this->authorizePageRenderer->render(
+            $clientName,
+            $params,
+            $csrfToken,
+            $errorMessage,
+            $this->resolveAuthorizeScopeDisplay($params),
+            true,
+        );
+        $pending = $this->oauthMfaService->createPendingCookieValue($beUserUid, $params);
+
+        return $this->authorizeHtmlResponse($html)
+            ->withAddedHeader('Set-Cookie', $this->csrfCookie($csrfToken))
+            ->withAddedHeader('Set-Cookie', sprintf(
+                '%s=%s; Path=%s; HttpOnly; SameSite=Strict; Secure; Max-Age=300',
+                OAuthMfaService::COOKIE_NAME,
+                $pending,
                 $this->pathProvider->getOAuthCookiePath(),
             ));
+    }
+
+    private function authorizeHtmlResponse(string $html): ResponseInterface
+    {
+        return $this->responseFactory->createResponse(200)
+            ->withHeader('Content-Type', 'text/html; charset=utf-8')
+            ->withHeader('X-Frame-Options', 'DENY')
+            ->withHeader('Content-Security-Policy', "frame-ancestors 'none'")
+            ->withBody($this->streamFactory->createStream($html));
+    }
+
+    private function csrfCookie(string $csrfToken): string
+    {
+        return sprintf(
+            'mcp_csrf=%s; Path=%s; HttpOnly; SameSite=Strict; Secure; Max-Age=600',
+            $csrfToken,
+            $this->pathProvider->getOAuthCookiePath(),
+        );
+    }
+
+    private function expiredCookie(string $name): string
+    {
+        return sprintf(
+            '%s=; Path=%s; HttpOnly; SameSite=Strict; Secure; Max-Age=0',
+            $name,
+            $this->pathProvider->getOAuthCookiePath(),
+        );
     }
 
     private function handleToken(ServerRequestInterface $request): ResponseInterface
