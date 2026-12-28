@@ -4811,11 +4811,6 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
     }
 
     /**
-     * @param array<string, mixed> $context
-     * @param array<string, mixed> $pendingArguments
-     * @return array{turn: array{role: string, content: string, meta: array<string, mixed>}|null, dataId: int}
-     */
-    /**
      * For "which pages failed and why?" without a datasource, look up which sources have Failed
      * items via t3cs_training_summary so the agent never asks "which source?" or dumps Completed rows.
      *
@@ -4949,6 +4944,11 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
         ];
     }
 
+    /**
+     * @param array<string, mixed> $context
+     * @param array<string, mixed> $pendingArguments
+     * @return array{turn: array{role: string, content: string, meta: array<string, mixed>}|null, dataId: int}
+     */
     private function resolveMissingQueueSource(
         array $context,
         string $correlationId,

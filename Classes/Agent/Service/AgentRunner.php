@@ -2557,18 +2557,39 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
     }
 
     /**
-     * A request to write or improve the SEO texts of a page. Reading them, file metadata, a value the
-     * editor dictated and multi-step requests are not this.
+     * A request to write or improve the SEO texts of a page, used only while ns_t3ai is missing.
+     * Reading them, file metadata, a value the editor dictated, multi-step requests and requests that
+     * create a page, content element or post are not this. Kept apart from {@see asksForPageSeoTexts()},
+     * which also guards page renames when ns_t3ai is installed.
      */
     public static function asksToGeneratePageSeoTexts(string $message): bool
     {
         $q = mb_strtolower(trim($message));
-        if ($q === '' || str_starts_with($q, '[the editor ') || str_starts_with($q, '/') || !self::asksForPageSeoTexts($q)) {
+        if ($q === '' || str_starts_with($q, '[the editor ') || str_starts_with($q, '/')) {
             return false;
         }
-        if (preg_match('/\b(?:seo|google|meta\s*(?:titles?|descriptions?|beschreibung\w*)|suchmaschinen\w*|og\s*(?:title|desc\w*)|open\s*graph)\b/u', $q) !== 1) {
+
+        $sep = '[\s-]*';
+        $field = '(?:titles?|titel|descriptions?|beschreibung\w*|texts?|texte?|snippets?|meta' . $sep . '(?:data|daten|tags?))';
+        $target = '(?:'
+            . 'seo' . $sep . '(?:meta' . $sep . ')?' . $field
+            . '|meta' . $sep . '(?:titles?|titel|descriptions?|beschreibung\w*)'
+            . '|google' . $sep . '(?:search' . $sep . '|such\w*' . $sep . ')?' . $field
+            . '|(?:og|open' . $sep . 'graph)' . $sep . '(?:titles?|titel|descriptions?|beschreibung\w*)'
+            . '|suchmaschinen' . $sep . '(?:optimierung|texte?|titel|beschreibung\w*)'
+            . ')';
+        $forGoogle = '(?:'
+            . 'better\s+(?:in|on|for)\s+google'
+            . '|(?:better|improve|optimi[sz]e)\s+(?:this\s+|the\s+|our\s+|my\s+)?(?:\w+\s+){0,2}page\s+(?:for|in|on)\s+google'
+            . '|besser\s+(?:in|bei|auf)\s+google'
+            . '|(?:in|bei|auf)\s+google\s+besser'
+            . '|(?:seite\s+)?(?:f[üu]r|in|bei)\s+google\s+(?:optimier\w*|verbesser\w*)'
+            . '|(?:optimier\w*|verbesser\w*)\s+(?:diese|die|unsere|meine)\s+seite\s+f[üu]r\s+google'
+            . ')';
+        if (preg_match('/\b(?:' . $target . '|' . $forGoogle . ')\b/u', $q) !== 1) {
             return false;
         }
+
         if (preg_match('/\b(?:files?|images?|pictures?|photos?|pdfs?|datei\w*|bild\w*|fotos?|then|after that|afterwards?|dann|danach|anschlie(?:ß|ss)end|delete|remove|l[öo]sch\w*|entfern\w*|translat\w*|[üu]bersetz\w*|queue|warteschlange)\b/u', $q) === 1) {
             return false;
         }
@@ -2576,9 +2597,22 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         if (preg_match('/\b(?:to|as|auf|zu)\s*[\'"“„]/u', $q) === 1) {
             return false;
         }
+        // "Create a page about Google title tips", "Erstelle eine Seite …", "Write a blog post …".
+        $creator = '(?:create|add|make|build|write|generate|set\s+up|insert|erstell\w*|leg\w*|anleg\w*|schreib\w*|generier\w*|erzeug\w*|f[üu]g\w*|hinzuf[üu]g\w*|verfass\w*)';
+        $article = '(?:a|an|new|another|one|some|eine?n?|neue[nrs]?|weitere[nrs]?)';
+        $object = '(?:(?:sub|landing|web)?pages?|(?:unter|start|web)?seiten?|(?:content|text|inhalts?|text)[\s-]*elements?|elemente?|blog(?:[\s-]*(?:posts?|beitr[aä]g\w*|artikel|articles?))?|posts?|articles?|artikel|beitr[aä]g\w*|news|nachricht\w*)';
+        if (preg_match('/\b' . $creator . '\s+(?:(?:me|us|mir|uns)\s+)?(?:' . $article . '\s+){1,2}(?:(?!seo|meta|google|og\b)[\p{L}-]+\s+){0,2}' . $object . '\b/u', $q) === 1
+            || preg_match('/\b(?:create|add|erstell\w*)\s+' . $object . '\s+(?:called|named|titled|about|namens|[üu]ber)\b/u', $q) === 1
+        ) {
+            return false;
+        }
+        // The SEO words are only the topic or the name of something else.
+        if (preg_match('/\b(?:about|regarding|called|named|titled|topic\s+of|[üu]ber|ueber|zum\s+thema|namens|mit\s+dem\s+(?:titel|namen))\s+[\'"“„]?(?:(?:the|a|an|die|den|das|eine?n?)\s+)?' . $target . '\b/u', $q) === 1) {
+            return false;
+        }
 
         return preg_match(
-            '/\b(?:write|generate|create|improve|better|optimi[sz]\w*|rewrite|suggest|prepare|schreib\w*|generier\w*|erstell\w*|erzeug\w*|verbesser\w*|besser\w*|optimier\w*)\b/u',
+            '/\b(?:write|generate|create|improve|better|optimi[sz]\w*|rewrite|suggest|prepare|draft|schreib\w*|generier\w*|erstell\w*|erzeug\w*|verbesser\w*|besser\w*|optimier\w*|formulier\w*|verfass\w*|vorschl[aä]g\w*|schlag\w*)\b/u',
             $q,
         ) === 1;
     }

@@ -759,14 +759,51 @@ final class AgentRunnerTest extends TestCase
             'our Summer Offers page needs a better Google title and description. can you write good ones and set them?',
             "our 'Home' page (uid 48) needs a better Google title and description. can you write good ones and set them?",
             'Write SEO texts for this page',
+            'Create a new meta description for this page',
+            'Erstelle SEO-Texte für diese Seite',
+            'Schreibe eine Meta-Beschreibung für diese Seite',
+            'Verbessere den Google-Titel dieser Seite',
+            'Optimiere diese Seite für Google',
         ] as $message) {
             $result = $this->runScripted([], message: $message);
 
             self::assertSame([], $this->requests, $message);
             self::assertCount(1, $result['messages']);
             self::assertSame('info', $result['messages'][0]['meta']['type']);
-            self::assertStringContainsString('agent.seo.needsT3ai', (string) $result['messages'][0]['content']);
+            self::assertSame('agent.seo.needsT3ai', $result['messages'][0]['content']);
         }
+    }
+
+    #[Test]
+    public function seoRequestWithT3aiInstalledReachesTheModel(): void
+    {
+        $this->mockLoadedExtensions(['ns_t3ai']);
+
+        foreach ([
+            'make this page look better in Google',
+            'Write SEO texts for this page',
+            'Erstelle SEO-Texte für diese Seite',
+        ] as $message) {
+            $this->requests = [];
+            $result = $this->runScripted([new AiToolCallingResponse('Done.', 'gpt-test', 'openai')], message: $message);
+
+            self::assertCount(1, $this->requests, $message);
+            self::assertStringNotContainsString('agent.seo.needsT3ai', (string) $result['messages'][0]['content']);
+        }
+    }
+
+    #[Test]
+    public function creatingAPageNamedGoogleWithoutT3aiReachesTheModel(): void
+    {
+        $this->resetLoadedExtensions();
+
+        $result = $this->runScripted(
+            [new AiToolCallingResponse('Done.', 'gpt-test', 'openai')],
+            message: 'Create a page called Google Fonts with a text element',
+        );
+
+        self::assertNotSame([], $this->requests);
+        self::assertStringNotContainsString('agent.seo.needsT3ai', (string) $result['messages'][0]['content']);
     }
 
     #[Test]
@@ -781,6 +818,16 @@ final class AgentRunnerTest extends TestCase
             "Set the meta description to 'Open daily'",
             "Write a meta description and set it to 'Open daily'",
             'Create a page, then write SEO texts for it',
+            'Create a page called Google Fonts with a text element',
+            'Create a page about Google title tips',
+            'Create a new page with SEO texts',
+            'Erstelle eine Seite über Suchmaschinenmarketing',
+            'Erstelle eine neue Seite mit SEO-Texten',
+            'Create a content element about SEO texts',
+            'Write a blog post about SEO titles',
+            'Improve the Google Maps description',
+            'Write a guide about meta descriptions',
+            'Zeige die Meta-Beschreibung dieser Seite',
         ] as $message) {
             self::assertFalse(AgentRunner::asksToGeneratePageSeoTexts($message), $message);
         }
