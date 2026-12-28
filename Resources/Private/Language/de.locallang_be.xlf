@@ -919,6 +919,10 @@
                 <source>Learn more: %1$s</source>
                 <target>Mehr erfahren: %1$s</target>
             </trans-unit>
+            <trans-unit id="agent.seo.needsT3ai">
+                <source>To generate SEO texts for Google, install the AI Assistant extension (T3AI). You can also edit the SEO title and description in the page properties.</source>
+                <target>Um SEO-Texte für Google zu erstellen, installieren Sie die Erweiterung AI Assistant (T3AI). Sie können den SEO-Titel und die Beschreibung auch in den Seiteneigenschaften bearbeiten.</target>
+            </trans-unit>
             <trans-unit id="agent.entitlement.freeUpgradeLead">
                 <source>You are using T3AI Free. Please upgrade to T3AI Premium to use this feature.</source>
                 <target>Sie verwenden T3AI Free. Bitte upgraden Sie auf T3AI Premium, um diese Funktion zu nutzen.</target>

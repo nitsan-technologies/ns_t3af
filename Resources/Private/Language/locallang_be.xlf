@@ -996,6 +996,9 @@
       <trans-unit id="agent.entitlement.notPurchasedHint" resname="agent.entitlement.notPurchasedHint">
         <source>Learn more: %1$s</source>
       </trans-unit>
+      <trans-unit id="agent.seo.needsT3ai" resname="agent.seo.needsT3ai">
+        <source>To generate SEO texts for Google, install the AI Assistant extension (T3AI). You can also edit the SEO title and description in the page properties.</source>
+      </trans-unit>
       <trans-unit id="agent.entitlement.freeUpgradeLead" resname="agent.entitlement.freeUpgradeLead">
         <source>You are using T3AI Free. Please upgrade to T3AI Premium to use this feature.</source>
       </trans-unit>

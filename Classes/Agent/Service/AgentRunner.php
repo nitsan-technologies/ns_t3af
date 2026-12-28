@@ -32,7 +32,6 @@ use NITSAN\NsT3AF\Api\AiToolCallingServiceInterface;
 use NITSAN\NsT3AF\Credits\CreditsApiErrorCodes;
 use NITSAN\NsT3AF\Credits\Exception\CreditsApiException;
 use NITSAN\NsT3AF\Credits\Exception\CreditsContentRemovedException;
-use NITSAN\NsT3AF\Credits\Exception\InsufficientCreditsException;
 use NITSAN\NsT3AF\Credits\Service\CreditsApiErrorMessageResolver;
 use NITSAN\NsT3AF\Mcp\Enum\ToolSeverity;
 use NITSAN\NsT3AF\Mcp\Tool\Agent\AskClarificationTool;
@@ -105,6 +104,14 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         // reads as a multi-step ask, so the model still handles those normally.
         $continuation = is_array($body['continuation'] ?? null) ? $body['continuation'] : [];
         if ($continuation === []) {
+            // Without AI Assistant there is no SEO generator: say so instead of letting the model search for it.
+            if (self::asksToGeneratePageSeoTexts($userMessage) && !ExtensionManagementUtility::isLoaded('ns_t3ai')) {
+                return $this->single($emitEvent, [
+                    'role' => 'assistant',
+                    'content' => $this->translator->translate('agent.seo.needsT3ai'),
+                    'meta' => ['type' => 'info', 'correlationId' => $correlationId, 'orchestratorPause' => true],
+                ]);
+            }
             $premiumMatch = $this->premiumCatalog->findStandaloneMatch($userMessage);
             if ($premiumMatch !== null) {
                 return $this->single($emitEvent, [
@@ -811,11 +818,6 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
     private function creditsErrorMessage(\Throwable $exception, BackendUserAuthentication $user): string
     {
         $creditsException = self::findCreditsApiException($exception);
-        if ($creditsException instanceof InsufficientCreditsException) {
-            return $creditsException->getMessage() !== '' && $creditsException->getMessage() !== 'insufficient_credits'
-                ? $creditsException->getMessage()
-                : $this->translator->translate('agent.turn.orchestratorFailed', [$creditsException->getMessage()]);
-        }
         if ($creditsException instanceof CreditsApiException) {
             $key = match ($creditsException->errorCode) {
                 CreditsApiErrorCodes::MODEL_UNKNOWN => 'agent.credits.modelUnknown',
@@ -2552,6 +2554,33 @@ final readonly class AgentRunner implements AgentTurnRunnerInterface
         ) === 1
             || preg_match('/\b(?:better|improve|optimiz\w*|optimier\w*).{0,48}\bgoogle\b/u', $q) === 1
             || preg_match('/\bgoogle\b.{0,48}\b(?:title|beschreibung|description|texts?|meta)\b/u', $q) === 1;
+    }
+
+    /**
+     * A request to write or improve the SEO texts of a page. Reading them, file metadata, a value the
+     * editor dictated and multi-step requests are not this.
+     */
+    public static function asksToGeneratePageSeoTexts(string $message): bool
+    {
+        $q = mb_strtolower(trim($message));
+        if ($q === '' || str_starts_with($q, '[the editor ') || str_starts_with($q, '/') || !self::asksForPageSeoTexts($q)) {
+            return false;
+        }
+        if (preg_match('/\b(?:seo|google|meta\s*(?:titles?|descriptions?|beschreibung\w*)|suchmaschinen\w*|og\s*(?:title|desc\w*)|open\s*graph)\b/u', $q) !== 1) {
+            return false;
+        }
+        if (preg_match('/\b(?:files?|images?|pictures?|photos?|pdfs?|datei\w*|bild\w*|fotos?|then|after that|afterwards?|dann|danach|anschlie(?:ß|ss)end|delete|remove|l[öo]sch\w*|entfern\w*|translat\w*|[üu]bersetz\w*|queue|warteschlange)\b/u', $q) === 1) {
+            return false;
+        }
+        // "Set the meta description to 'Open daily'": the editor gave the value.
+        if (preg_match('/\b(?:to|as|auf|zu)\s*[\'"“„]/u', $q) === 1) {
+            return false;
+        }
+
+        return preg_match(
+            '/\b(?:write|generate|create|improve|better|optimi[sz]\w*|rewrite|suggest|prepare|schreib\w*|generier\w*|erstell\w*|erzeug\w*|verbesser\w*|besser\w*|optimier\w*)\b/u',
+            $q,
+        ) === 1;
     }
 
     /**

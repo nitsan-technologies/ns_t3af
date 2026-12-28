@@ -750,6 +750,43 @@ final class AgentRunnerTest extends TestCase
     }
 
     #[Test]
+    public function seoRequestWithoutT3aiSaysT3aiIsNeeded(): void
+    {
+        $this->resetLoadedExtensions();
+
+        foreach ([
+            'make this page look better in Google',
+            'our Summer Offers page needs a better Google title and description. can you write good ones and set them?',
+            "our 'Home' page (uid 48) needs a better Google title and description. can you write good ones and set them?",
+            'Write SEO texts for this page',
+        ] as $message) {
+            $result = $this->runScripted([], message: $message);
+
+            self::assertSame([], $this->requests, $message);
+            self::assertCount(1, $result['messages']);
+            self::assertSame('info', $result['messages'][0]['meta']['type']);
+            self::assertStringContainsString('agent.seo.needsT3ai', (string) $result['messages'][0]['content']);
+        }
+    }
+
+    #[Test]
+    public function otherRequestsAreNoSeoGeneration(): void
+    {
+        foreach ([
+            "Rename this page to 'Home Renamed'",
+            'Show the meta description of this page',
+            'What is the SEO title of this page?',
+            'Improve the metadata of this image',
+            'Write metadata for this file',
+            "Set the meta description to 'Open daily'",
+            "Write a meta description and set it to 'Open daily'",
+            'Create a page, then write SEO texts for it',
+        ] as $message) {
+            self::assertFalse(AgentRunner::asksToGeneratePageSeoTexts($message), $message);
+        }
+    }
+
+    #[Test]
     public function compoundPremiumRequestStillReachesTheModel(): void
     {
         $this->resetLoadedExtensions();
