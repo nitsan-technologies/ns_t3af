@@ -816,6 +816,21 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
     }
 
     /**
+     * The editor's request, read once. requestQuery usually is the user message itself, or ends with it
+     * after a short reply; gluing both would repeat every quote and value in the request.
+     */
+    public static function requestTextOfTurn(string $userMessage, string $requestQuery): string
+    {
+        $userMessage = trim($userMessage);
+        $requestQuery = trim($requestQuery);
+        if ($userMessage === '' || $requestQuery === $userMessage || str_ends_with($requestQuery, "\n" . $userMessage)) {
+            return $requestQuery;
+        }
+
+        return trim($userMessage . ' ' . $requestQuery);
+    }
+
+    /**
      * Ask which datasource or chatbot to use when that id is missing. A call that already has the id
      * is left on its current path. Returns a question, or null after filling the only match onto $body.
      *
@@ -827,7 +842,10 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
     private function choiceTurnBeforeRun(string $toolName, array &$body, array $context, array $catalog, string $correlationId, BackendUserAuthentication $user): ?array
     {
         $arguments = is_array($body['arguments'] ?? null) ? $body['arguments'] : [];
-        $requestText = trim((string) ($body['userMessage'] ?? '')) . ' ' . trim((string) ($body['requestQuery'] ?? ''));
+        $requestText = self::requestTextOfTurn(
+            (string) ($body['userMessage'] ?? ''),
+            (string) ($body['requestQuery'] ?? ''),
+        );
         if (self::asksToDeleteDataSources($requestText)) {
             return $this->cannotDeleteDataSourcesTurn($correlationId);
         }
@@ -1363,7 +1381,13 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
                 break;
             }
         }
-        if ($locked === null || !self::chatbotSettingsNeedLicenceMessage($text, true)) {
+        if ($locked === null) {
+            return null;
+        }
+        // "Then set the field active of that record to 0." does not name the chatbot; the table does.
+        $arguments = is_array($body['arguments'] ?? null) ? $body['arguments'] : [];
+        $unlicensedRecordWrite = (string) ($locked['lockKind'] ?? '') === 'licence' && self::writesChatbotRecord($toolName, $arguments);
+        if (!$unlicensedRecordWrite && !self::chatbotSettingsNeedLicenceMessage($text, true)) {
             return null;
         }
 
@@ -1379,6 +1403,19 @@ final readonly class AgentToolTurnProcessor implements AgentToolTurnExecutorInte
                 ],
             ),
         ];
+    }
+
+    /**
+     * @param array<mixed> $arguments
+     */
+    public static function writesChatbotRecord(string $toolName, array $arguments): bool
+    {
+        if ($toolName !== 'write_table') {
+            return false;
+        }
+        $table = $arguments['tableName'] ?? $arguments['table'] ?? '';
+
+        return is_string($table) && strtolower(trim($table)) === 'tx_nst3ac_domain_model_chatbot';
     }
 
     /**

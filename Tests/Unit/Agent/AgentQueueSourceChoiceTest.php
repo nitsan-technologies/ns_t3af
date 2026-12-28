@@ -895,6 +895,42 @@ final class AgentQueueSourceChoiceTest extends TestCase
     }
 
     #[Test]
+    public function theRequestOfATurnIsReadOnlyOnce(): void
+    {
+        $create = "Create an inactive text data source named 'QA Text' for root page 1 with the text: Our shop is open Monday to Friday from 9 to 18.";
+        $text = AgentToolTurnProcessor::requestTextOfTurn($create, AgentRunner::requestQuery($create, []));
+        $adjustment = AgentToolTurnProcessor::datasourceCreateAdjustment($text, ['operation' => 'create', 'type' => 'text']);
+        self::assertSame('Our shop is open Monday to Friday from 9 to 18.', $adjustment['text'] ?? null);
+
+        $describe = "Set the description of the data source with uid 7 to 'MT undo test'.";
+        $text = AgentToolTurnProcessor::requestTextOfTurn($describe, AgentRunner::requestQuery($describe, []));
+        $update = AgentToolTurnProcessor::describedSourceUpdate($text, [['uid' => 7, 'name' => 'Docs', 'type' => 'text']]);
+        self::assertSame('use', $update['status']);
+        self::assertSame(7, $update['dataId']);
+        self::assertSame('MT undo test', $update['description']);
+
+        // A short reply keeps the earlier request it answers.
+        $history = [['role' => 'user', 'content' => $describe, 'meta' => ['type' => 'message']]];
+        $query = AgentRunner::requestQuery('yes', $history);
+        self::assertSame($query, AgentToolTurnProcessor::requestTextOfTurn('yes', $query));
+        self::assertStringContainsString($describe, $query);
+
+        // Two different texts are still read together.
+        self::assertSame('first second', AgentToolTurnProcessor::requestTextOfTurn('first', 'second'));
+        self::assertSame('first', AgentToolTurnProcessor::requestTextOfTurn('first', ''));
+        self::assertSame('second', AgentToolTurnProcessor::requestTextOfTurn('', 'second'));
+    }
+
+    #[Test]
+    public function aWriteOnTheChatbotTableIsRecognisedWithoutChatbotWording(): void
+    {
+        self::assertTrue(AgentToolTurnProcessor::writesChatbotRecord('write_table', ['tableName' => 'tx_nst3ac_domain_model_chatbot']));
+        self::assertTrue(AgentToolTurnProcessor::writesChatbotRecord('write_table', ['table' => 'tx_nst3ac_domain_model_chatbot']));
+        self::assertFalse(AgentToolTurnProcessor::writesChatbotRecord('write_table', ['tableName' => 'pages']));
+        self::assertFalse(AgentToolTurnProcessor::writesChatbotRecord('record_search', ['tableName' => 'tx_nst3ac_domain_model_chatbot']));
+    }
+
+    #[Test]
     public function aResetOfAQueueItemIsRecognisedWithoutTheWordFailed(): void
     {
         foreach ([
