@@ -20,11 +20,19 @@ declare(strict_types=1);
 namespace NITSAN\NsT3AF\Tests\Functional\Mcp\OAuth;
 
 use NITSAN\NsT3AF\Mcp\Domain\Repository\ClientRepository;
+use NITSAN\NsT3AF\Mcp\Domain\Repository\TokenRepository;
+use NITSAN\NsT3AF\Mcp\Middleware\OAuthMiddleware;
 use NITSAN\NsT3AF\Mcp\OAuth\AuthorizationService;
+use NITSAN\NsT3AF\Mcp\Service\McpPathProvider;
+use NITSAN\NsT3AF\Updates\RevokeMcpOauthTokensForMfaUsersUpdate;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
+use TYPO3\CMS\Core\Authentication\Mfa\Provider\Totp;
 use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Context\WorkspaceAspect;
+use TYPO3\CMS\Core\Crypto\PasswordHashing\PasswordHashFactory;
+use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
@@ -41,6 +49,10 @@ final class OAuthAuthorizationFlowFunctionalTest extends FunctionalTestCase
     private const BE_USER_UID = 1;
 
     private const REDIRECT_URI = 'http://127.0.0.1:9876/callback';
+
+    private const AUTHORIZE_REDIRECT_URI = 'https://claude.ai/api/mcp/auth_callback';
+
+    private const LOGIN_PASSWORD = 'oauth-login-password';
 
     protected array $coreExtensionsToLoad = [
         'frontend',
@@ -284,6 +296,212 @@ final class OAuthAuthorizationFlowFunctionalTest extends FunctionalTestCase
             $payload['error_description'] ?? null,
         );
         self::assertStringNotContainsString('authorization code', strtolower((string) ($payload['error_description'] ?? '')));
+    }
+
+    #[Test]
+    public function authorizeIssuesCodeForUserWithoutMfa(): void
+    {
+        $this->setLoginPassword();
+        [$clientId, $challenge] = $this->registerAuthorizeClient();
+
+        $response = $this->postAuthorize($clientId, $challenge, [
+            'username' => 'admin',
+            'password' => self::LOGIN_PASSWORD,
+        ]);
+
+        self::assertSame(302, $response->getStatusCode());
+        self::assertStringContainsString('code=', $response->getHeaderLine('Location'));
+    }
+
+    #[Test]
+    public function authorizeRejectsWrongPassword(): void
+    {
+        $this->setLoginPassword();
+        [$clientId, $challenge] = $this->registerAuthorizeClient();
+
+        $response = $this->postAuthorize($clientId, $challenge, [
+            'username' => 'admin',
+            'password' => 'wrong-password',
+        ]);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('Invalid username or password.', (string) $response->getBody());
+        self::assertSame('', $response->getHeaderLine('Location'));
+    }
+
+    #[Test]
+    public function authorizePasswordAloneDoesNotIssueCodeWhenTotpIsActive(): void
+    {
+        $this->setLoginPassword();
+        $this->activateTotp();
+        [$clientId, $challenge] = $this->registerAuthorizeClient();
+
+        $response = $this->postAuthorize($clientId, $challenge, [
+            'username' => 'admin',
+            'password' => self::LOGIN_PASSWORD,
+        ]);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('', $response->getHeaderLine('Location'));
+        self::assertStringContainsString('name="totp"', (string) $response->getBody());
+        self::assertStringNotContainsString('name="password"', (string) $response->getBody());
+    }
+
+    #[Test]
+    public function authorizeIssuesCodeAfterValidTotp(): void
+    {
+        $this->setLoginPassword();
+        $secret = $this->activateTotp();
+        [$clientId, $challenge] = $this->registerAuthorizeClient();
+
+        $passwordResponse = $this->postAuthorize($clientId, $challenge, [
+            'username' => 'admin',
+            'password' => self::LOGIN_PASSWORD,
+        ]);
+        $csrf = $this->cookieFromResponse($passwordResponse, 'mcp_csrf');
+        $pending = $this->cookieFromResponse($passwordResponse, 'mcp_mfa');
+        self::assertNotSame('', $pending);
+
+        $totp = (new Totp($secret))->generateTotp((int) floor(time() / 30));
+        $response = $this->postAuthorize($clientId, $challenge, [
+            'mfa_step' => '1',
+            'totp' => $totp,
+            'csrf_token' => $csrf,
+        ], [
+            'mcp_csrf' => $csrf,
+            'mcp_mfa' => $pending,
+        ]);
+
+        self::assertSame(302, $response->getStatusCode());
+        self::assertStringContainsString('code=', $response->getHeaderLine('Location'));
+    }
+
+    #[Test]
+    public function authorizeRefusesUserWhenMfaSetupIsRequired(): void
+    {
+        $this->setLoginPassword();
+        $GLOBALS['TYPO3_CONF_VARS']['BE']['requireMfa'] = 1;
+        [$clientId, $challenge] = $this->registerAuthorizeClient();
+
+        $response = $this->postAuthorize($clientId, $challenge, [
+            'username' => 'admin',
+            'password' => self::LOGIN_PASSWORD,
+        ]);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('', $response->getHeaderLine('Location'));
+        self::assertStringContainsString('Complete MFA setup in the TYPO3 backend', (string) $response->getBody());
+        $GLOBALS['TYPO3_CONF_VARS']['BE']['requireMfa'] = 0;
+    }
+
+    #[Test]
+    public function upgradeRevokesOauthTokensForMfaUsersAndKeepsPersonalTokens(): void
+    {
+        $this->activateTotp();
+        $client = $this->clientRepository->registerClient('Revoke MCP Client', [self::REDIRECT_URI]);
+        $tokenRepository = $this->get(TokenRepository::class);
+        $oauthPair = $tokenRepository->issueBearerPair(
+            $client['client_id'],
+            self::BE_USER_UID,
+            0,
+            'OAuth client',
+            3600,
+            86400,
+        );
+        $personal = $tokenRepository->issuePersonalBearerToken(self::BE_USER_UID, 'admin', 3600, 86400, 10);
+
+        $update = $this->get(RevokeMcpOauthTokensForMfaUsersUpdate::class);
+        self::assertTrue($update->updateNecessary());
+        self::assertTrue($update->executeUpdate());
+
+        $oauthRow = $this->fetchTokenByAccessPlain($oauthPair->accessToken);
+        $personalRow = $this->fetchTokenByAccessPlain($personal);
+        self::assertNotNull($oauthRow);
+        self::assertNotNull($personalRow);
+        self::assertSame(1, (int) $oauthRow['revoked']);
+        self::assertSame(0, (int) $personalRow['revoked']);
+        self::assertFalse($update->updateNecessary());
+    }
+
+    /**
+     * @return array{0: string, 1: string} [clientId, challenge]
+     */
+    private function registerAuthorizeClient(): array
+    {
+        $client = $this->clientRepository->registerClient('Authorize MCP Client', [self::AUTHORIZE_REDIRECT_URI]);
+        [, $challenge] = $this->createPkcePair();
+
+        return [$client['client_id'], $challenge];
+    }
+
+    private function setLoginPassword(): void
+    {
+        $hash = $this->get(PasswordHashFactory::class)->getDefaultHashInstance('BE')->getHashedPassword(self::LOGIN_PASSWORD);
+        $this->getConnectionPool()->getConnectionForTable('be_users')->update(
+            'be_users',
+            ['password' => $hash],
+            ['uid' => self::BE_USER_UID],
+        );
+    }
+
+    private function activateTotp(): string
+    {
+        $secret = Totp::generateEncodedSecret(['admin']);
+        $mfa = json_encode([
+            'totp' => [
+                'active' => true,
+                'secret' => $secret,
+                'attempts' => 0,
+            ],
+        ], JSON_THROW_ON_ERROR);
+        $this->getConnectionPool()->getConnectionForTable('be_users')->update(
+            'be_users',
+            ['mfa' => $mfa],
+            ['uid' => self::BE_USER_UID],
+        );
+
+        return $secret;
+    }
+
+    /**
+     * @param array<string, string> $fields
+     * @param array<string, string> $cookies
+     */
+    private function postAuthorize(string $clientId, string $challenge, array $fields, array $cookies = []): ResponseInterface
+    {
+        $csrf = $cookies['mcp_csrf'] ?? 'csrf-authorize-test';
+        $body = array_merge([
+            'csrf_token' => $csrf,
+            'client_id' => $clientId,
+            'redirect_uri' => self::AUTHORIZE_REDIRECT_URI,
+            'code_challenge' => $challenge,
+            'code_challenge_method' => 'S256',
+            'state' => 'state-1',
+        ], $fields);
+        $cookies['mcp_csrf'] = $csrf;
+
+        $path = $this->get(McpPathProvider::class)->getAuthorizePath();
+        $request = (new ServerRequest($path, 'POST'))
+            ->withParsedBody($body)
+            ->withCookieParams($cookies);
+
+        return $this->get(OAuthMiddleware::class)->process(
+            $request,
+            $this->createStub(\Psr\Http\Server\RequestHandlerInterface::class),
+        );
+    }
+
+    private function cookieFromResponse(ResponseInterface $response, string $name): string
+    {
+        foreach ($response->getHeader('Set-Cookie') as $header) {
+            if (str_starts_with($header, $name . '=')) {
+                $value = explode(';', substr($header, strlen($name) + 1), 2)[0];
+
+                return $value;
+            }
+        }
+
+        return '';
     }
 
     /**

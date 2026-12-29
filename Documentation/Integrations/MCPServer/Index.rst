@@ -175,6 +175,12 @@ Security
 * Use **HTTPS** in production
 * Treat URL tokens like passwords
 * Limit which backend users can authorize OAuth
+* MCP OAuth asks for the TYPO3 MFA code after the password when the
+  backend user has an active MFA provider. A user who must set up MFA
+  has to finish that setup in the TYPO3 backend first.
+* After updating to 2.0.11, run the upgrade wizard
+  **AI Foundation: revoke MCP OAuth tokens for users with MFA**.
+  Personal, n8n, Manus, and mcp-remote tokens stay active.
 * Test in draft workspace before live writes
 * Enable :ref:`AI Permissions <ai-permissions>` for multi-user sites
 * Schedule ``t3af:mcp:cleanup`` for expired OAuth tokens and stale sessions
