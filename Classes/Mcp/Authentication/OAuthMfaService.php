@@ -23,8 +23,6 @@ use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Authentication\Mfa\MfaProviderPropertyManager;
 use TYPO3\CMS\Core\Authentication\Mfa\MfaProviderRegistry;
-use TYPO3\CMS\Core\Crypto\HashAlgo;
-use TYPO3\CMS\Core\Crypto\HashService;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 
 /**
@@ -41,7 +39,6 @@ readonly class OAuthMfaService
     public function __construct(
         private ConnectionPool $connectionPool,
         private MfaProviderRegistry $mfaProviderRegistry,
-        private HashService $hashService,
     ) {}
 
     public function loadUser(int $beUserUid): ?BackendUserAuthentication
@@ -107,7 +104,7 @@ readonly class OAuthMfaService
         ], JSON_THROW_ON_ERROR);
         $encoded = rtrim(strtr(base64_encode($payload), '+/', '-_'), '=');
 
-        return $encoded . '.' . $this->hashService->hmac($encoded, self::HMAC_CONTEXT, HashAlgo::SHA3_256);
+        return $encoded . '.' . $this->hmac($encoded);
     }
 
     /**
@@ -121,7 +118,7 @@ readonly class OAuthMfaService
         }
 
         [$encoded, $signature] = explode('.', $cookie, 2);
-        $expected = $this->hashService->hmac($encoded, self::HMAC_CONTEXT, HashAlgo::SHA3_256);
+        $expected = $this->hmac($encoded);
         if (!hash_equals($expected, $signature)) {
             return null;
         }
@@ -149,6 +146,13 @@ readonly class OAuthMfaService
         $uid = (int) ($payload['uid'] ?? 0);
 
         return $uid > 0 ? $uid : null;
+    }
+
+    private function hmac(string $encoded): string
+    {
+        $secret = (string) ($GLOBALS['TYPO3_CONF_VARS']['SYS']['encryptionKey'] ?? '') . self::HMAC_CONTEXT;
+
+        return hash_hmac('sha256', $encoded, $secret);
     }
 
     /**
