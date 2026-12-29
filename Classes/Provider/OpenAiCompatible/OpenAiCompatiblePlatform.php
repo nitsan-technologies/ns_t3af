@@ -213,7 +213,7 @@ final class OpenAiCompatiblePlatform
         }
         $this->applyChatSampling($modelId, $body, $options);
 
-        $response = $this->postChatCompletion($modelId, $body, 'chat/completions');
+        $response = $this->postChatCompletion($body, 'chat/completions');
 
         $decoded = $this->decodeJsonBody($response);
         $content = $this->extractChatContent($decoded);
@@ -247,7 +247,7 @@ final class OpenAiCompatiblePlatform
             $body['stream_options'] = ['include_usage' => true];
         }
 
-        $response = $this->postChatCompletion($modelId, $body, 'chat/completions (stream)', streamResponseBody: true);
+        $response = $this->postChatCompletion($body, 'chat/completions (stream)', streamResponseBody: true);
 
         yield from $this->parseSseChatStream($response->getBody());
     }
@@ -567,7 +567,6 @@ final class OpenAiCompatiblePlatform
      * @param array<string, mixed> $body
      */
     private function postChatCompletion(
-        string $modelId,
         array $body,
         string $context,
         bool $streamResponseBody = false,
@@ -581,7 +580,7 @@ final class OpenAiCompatiblePlatform
             if (!ModelSamplingCapability::shouldRetryWithoutSampling($exception, $body)) {
                 throw $exception;
             }
-            $body = ModelSamplingCapability::filterInvokeOptions($modelId, $body);
+            $body = ModelSamplingCapability::stripSamplingOptions($body);
             $response = $this->postJson($this->chatCompletionsPath(), $body, streamResponseBody: $streamResponseBody);
             $this->assertOk($response, $context);
 

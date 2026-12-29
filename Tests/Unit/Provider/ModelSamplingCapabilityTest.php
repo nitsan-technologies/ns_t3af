@@ -39,11 +39,30 @@ final class ModelSamplingCapabilityTest extends TestCase
         self::assertArrayHasKey('messages', $filtered);
     }
 
-    public function testChatModelsKeepTemperature(): void
+    #[DataProvider('chatModelIdsProvider')]
+    public function testChatModelsKeepTemperature(string $modelId): void
     {
-        self::assertTrue(ModelSamplingCapability::supportsTemperature('gpt-4.1-mini'));
-        $options = ModelSamplingCapability::filterInvokeOptions('gpt-4.1-mini', ['temperature' => 0.3]);
+        self::assertTrue(ModelSamplingCapability::supportsTemperature($modelId));
+        $options = ModelSamplingCapability::filterInvokeOptions($modelId, ['temperature' => 0.3]);
         self::assertSame(0.3, $options['temperature']);
+    }
+
+    public function testStripSamplingOptionsDoesNotDependOnTheModel(): void
+    {
+        self::assertSame(
+            ['stream' => true],
+            ModelSamplingCapability::stripSamplingOptions(['temperature' => 0.0, 'top_p' => 1, 'stream' => true]),
+        );
+    }
+
+    public function testRejectedTemperatureValueIsDetectedAndOtherErrorsAreNot(): void
+    {
+        self::assertTrue(ModelSamplingCapability::isUnsupportedSamplingParameterError(
+            new \RuntimeException("Unsupported value: 'temperature' does not support 0.2 with this model."),
+        ));
+        self::assertFalse(ModelSamplingCapability::isUnsupportedSamplingParameterError(
+            new \RuntimeException('This model does not support tools.'),
+        ));
     }
 
     public function testUnsupportedSamplingErrorDetection(): void
@@ -62,5 +81,27 @@ final class ModelSamplingCapabilityTest extends TestCase
         yield 'gpt-5-mini' => ['gpt-5-mini'];
         yield 'o3-mini' => ['o3-mini'];
         yield 'o1' => ['o1'];
+        yield 'o4-mini' => ['o4-mini'];
+        yield 'gpt-5.6' => ['gpt-5.6'];
+        yield 'gpt-6-astra' => ['gpt-6-astra'];
+        yield 'gpt-10' => ['gpt-10'];
+        yield 'vendor prefix' => ['openai/gpt-6-astra'];
+        yield 'vendor prefix, o-series' => ['openai/o3-mini'];
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function chatModelIdsProvider(): iterable
+    {
+        yield 'empty' => [''];
+        yield 'gpt-4.1-mini' => ['gpt-4.1-mini'];
+        yield 'gpt-4o' => ['gpt-4o'];
+        yield 'gpt-4-1106-preview' => ['gpt-4-1106-preview'];
+        yield 'Azure name of GPT-3.5' => ['gpt-35-turbo'];
+        yield 'gpt-oss' => ['openai/gpt-oss-120b'];
+        yield 'mistral' => ['mistral-large-2512'];
+        yield 'claude' => ['claude-opus-5-6'];
+        yield 'gemini' => ['gemini-3.8-flash'];
     }
 }

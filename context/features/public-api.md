@@ -54,7 +54,7 @@ $text = $response->content;
 
 **Don't:** Use `BaseClient` or `AiRequestService` in new code (deprecated facades).
 
-**Sampling:** `AiService` and platform adapters omit `temperature` (and related sampling keys) for reasoning models (GPT-5, o-series) via `ModelSamplingCapability`. Child extensions do not need per-feature toggles.
+**Sampling:** `AiService` and platform adapters omit `temperature` (and related sampling keys) for reasoning models (GPT-5 and later, o-series) via `ModelSamplingCapability`. Any other model that rejects them gets one retry without them; for Symfony AI that happens in `SymfonyAiPlatform`, because the error only shows when the deferred result is read. Child extensions do not need per-feature toggles.
 
 ---
 

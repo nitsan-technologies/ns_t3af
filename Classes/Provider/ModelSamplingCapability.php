@@ -20,7 +20,7 @@ declare(strict_types=1);
 namespace NITSAN\NsT3AF\Provider;
 
 /**
- * OpenAI reasoning models (o-series, GPT-5, …) reject chat sampling parameters such as temperature.
+ * OpenAI reasoning models (o-series, GPT-5 and later) reject chat sampling parameters such as temperature.
  * Strip them from invoke options / request bodies when the resolved model does not accept them.
  */
 final class ModelSamplingCapability
@@ -44,15 +44,19 @@ final class ModelSamplingCapability
      */
     public static function filterInvokeOptions(string $modelId, array $options): array
     {
-        if (self::supportsTemperature($modelId)) {
-            return $options;
-        }
+        return self::supportsTemperature($modelId) ? $options : self::stripSamplingOptions($options);
+    }
 
-        foreach (self::SAMPLING_PARAMETER_KEYS as $key) {
-            unset($options[$key]);
-        }
-
-        return $options;
+    /**
+     * Removes the sampling parameters whatever the model is: for the retry after the provider rejected them,
+     * where the model is by definition one {@see isReasoningModel()} does not know.
+     *
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
+     */
+    public static function stripSamplingOptions(array $options): array
+    {
+        return array_diff_key($options, array_flip(self::SAMPLING_PARAMETER_KEYS));
     }
 
     public static function isUnsupportedSamplingParameterError(\Throwable $throwable): bool
@@ -61,7 +65,8 @@ final class ModelSamplingCapability
         for ($depth = 0; $depth < 5 && $current instanceof \Throwable; $depth++) {
             $message = strtolower($current->getMessage());
             if (
-                str_contains($message, 'not supported')
+                // "… is not supported with this model", "'temperature' does not support 0.2 with this model"
+                (str_contains($message, 'not supported') || str_contains($message, 'does not support'))
                 && (
                     str_contains($message, 'temperature')
                     || str_contains($message, 'top_p')
@@ -98,19 +103,13 @@ final class ModelSamplingCapability
     public static function isReasoningModel(string $model): bool
     {
         $normalized = strtolower(trim($model));
-        if ($normalized === '') {
-            return false;
+
+        // o1, o3-mini, openai/o4-mini
+        if (preg_match('~(?:^|/)o[1-9]\d*(?![a-z0-9])~', $normalized) === 1) {
+            return true;
         }
 
-        foreach (['o1', 'o1-mini', 'o3', 'o3-mini', 'o4-mini', 'gpt-5'] as $prefix) {
-            if ($normalized === $prefix
-                || str_starts_with($normalized, $prefix . '-')
-                || str_starts_with($normalized, $prefix . '.')
-            ) {
-                return true;
-            }
-        }
-
-        return str_contains($normalized, 'gpt-5');
+        // gpt-5, gpt-5.6, openai/gpt-6-astra, gpt-10; not gpt-4o or Azure's gpt-35-turbo (GPT-3.5)
+        return preg_match('~gpt-(?:[5-9]|1\d)(?!\d)~', $normalized) === 1;
     }
 }
