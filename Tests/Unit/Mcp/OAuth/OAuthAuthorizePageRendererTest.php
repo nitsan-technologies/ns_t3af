@@ -88,4 +88,22 @@ final class OAuthAuthorizePageRendererTest extends TestCase
         self::assertStringContainsString('Authentication failed', $html);
         self::assertStringContainsString('Invalid username or password.', $html);
     }
+
+    #[Test]
+    public function renderMfaStepAsksForTotpAndRecoveryCodeWithoutPassword(): void
+    {
+        $html = $this->renderer->render('Cursor', [
+            'client_id' => 'abc',
+            'redirect_uri' => 'cursor://callback',
+            'code_challenge' => 'challenge',
+            'code_challenge_method' => 'S256',
+            'state' => 'xyz',
+        ], 'csrf-token-123', '', '', true);
+
+        self::assertStringContainsString('name="mfa_step" value="1"', $html);
+        self::assertStringContainsString('name="totp"', $html);
+        self::assertStringContainsString('name="rc"', $html);
+        self::assertStringNotContainsString('name="password"', $html);
+        self::assertStringNotContainsString('name="username"', $html);
+    }
 }

@@ -329,6 +329,7 @@ CONTAINER_HOST="host.docker.internal"
 PHPSTAN_CONFIG_FILE="phpstan.neon"
 IS_CI=0
 CONTAINER_COMMON_PARAMS=()
+TMPFS_MOUNT_OPTIONS=""
 
 # Option parsing updates above default vars
 # Reset in case getopts has been used previously in the shell
@@ -460,6 +461,7 @@ if [ "${CONTAINER_BIN}" == "docker" ]; then
         CONTAINER_COMMON_PARAMS+=(--user "${HOST_UID}")
     fi
     CONTAINER_COMMON_PARAMS+=(-v "${ROOT_DIR}:${ROOT_DIR}" -w "${ROOT_DIR}")
+    TMPFS_MOUNT_OPTIONS="rw,noexec,nosuid,uid=${HOST_UID},gid=${HOST_PID}"
 else
     # podman
     CONTAINER_HOST="host.containers.internal"
@@ -472,6 +474,7 @@ else
         CONTAINER_COMMON_PARAMS+=("${CI_PARAMS_ARRAY[@]}")
     fi
     CONTAINER_COMMON_PARAMS+=(--rm --network "${NETWORK}" -v "${ROOT_DIR}:${ROOT_DIR}" -w "${ROOT_DIR}")
+    TMPFS_MOUNT_OPTIONS="rw,noexec,nosuid"
 fi
 
 if [ ${PHP_XDEBUG_ON} -eq 0 ]; then
@@ -606,7 +609,7 @@ case ${TEST_SUITE} in
                 # tmpfs for sqlite DB files (same layout as typo3/testing-framework functional tests)
                 SQLITE_DBS_DIR="${ROOT_DIR}/.Build/public/typo3temp/var/tests/functional-sqlite-dbs"
                 mkdir -p "${SQLITE_DBS_DIR}"
-                ${CONTAINER_BIN} run "${CONTAINER_COMMON_PARAMS[@]}" --name functional-${SUFFIX} ${XDEBUG_MODE} -e XDEBUG_CONFIG="${XDEBUG_CONFIG}" -e typo3DatabaseDriver=pdo_sqlite --tmpfs "${SQLITE_DBS_DIR}:rw,noexec,nosuid" ${IMAGE_PHP} "${COMMAND[@]}"
+                ${CONTAINER_BIN} run "${CONTAINER_COMMON_PARAMS[@]}" --name functional-${SUFFIX} ${XDEBUG_MODE} -e XDEBUG_CONFIG="${XDEBUG_CONFIG}" -e typo3DatabaseDriver=pdo_sqlite --tmpfs "${SQLITE_DBS_DIR}:${TMPFS_MOUNT_OPTIONS}" ${IMAGE_PHP} "${COMMAND[@]}"
                 SUITE_EXIT_CODE=$?
                 ;;
         esac

@@ -44,6 +44,7 @@ final readonly class OAuthAuthorizePageRenderer
         string $csrfToken,
         string $errorMessage = '',
         string $scopes = '',
+        bool $mfaStep = false,
     ): string {
         $clientNameEscaped = htmlspecialchars($clientName, ENT_QUOTES, 'UTF-8');
         $redirectUri = is_string($params['redirect_uri'] ?? null) ? (string) $params['redirect_uri'] : '';
@@ -66,6 +67,8 @@ final readonly class OAuthAuthorizePageRenderer
         $themeStyles = $this->buildThemeStyles();
         $errorHtml = $this->buildErrorHtml($errorMessage);
         $hiddenFields = $this->buildHiddenFields($params);
+        $credentialFields = $mfaStep ? $this->buildMfaFields() : $this->buildPasswordFields();
+        $mfaStepField = $mfaStep ? '<input type="hidden" name="mfa_step" value="1">' : '';
         $footnote = $this->assetProvider->footnote();
         $footnoteHtml = $footnote !== ''
             ? '<p class="aiu-oauth-authorize__footnote">' . htmlspecialchars($footnote, ENT_QUOTES, 'UTF-8') . '</p>'
@@ -104,15 +107,9 @@ final readonly class OAuthAuthorizePageRenderer
                                     {$errorHtml}
                                     <form method="post" action="{$formAction}" autocomplete="off">
                                         {$hiddenFields}
+                                        {$mfaStepField}
                                         <input type="hidden" name="csrf_token" value="{$csrfTokenEscaped}">
-                                        <div class="aiu-oauth-authorize__field">
-                                            <label class="aiu-oauth-authorize__label" for="username">Username</label>
-                                            <input class="aiu-oauth-authorize__input" type="text" id="username" name="username" required autofocus autocomplete="off">
-                                        </div>
-                                        <div class="aiu-oauth-authorize__field">
-                                            <label class="aiu-oauth-authorize__label" for="password">Password</label>
-                                            <input class="aiu-oauth-authorize__input" type="password" id="password" name="password" required autocomplete="off">
-                                        </div>
+                                        {$credentialFields}
                                         <div class="aiu-oauth-authorize__actions">
                                             <button class="aiu-oauth-authorize__submit" type="submit" name="authorize" value="1">Authorize</button>
                                             <button class="aiu-oauth-authorize__deny" type="submit" name="deny" value="1" formnovalidate>Deny</button>
@@ -150,6 +147,35 @@ final readonly class OAuthAuthorizePageRenderer
         }
 
         return $css !== '' ? '.aiu-oauth-authorize {' . $css . '}' : '';
+    }
+
+    private function buildPasswordFields(): string
+    {
+        return <<<'HTML'
+                                        <div class="aiu-oauth-authorize__field">
+                                            <label class="aiu-oauth-authorize__label" for="username">Username</label>
+                                            <input class="aiu-oauth-authorize__input" type="text" id="username" name="username" required autofocus autocomplete="off">
+                                        </div>
+                                        <div class="aiu-oauth-authorize__field">
+                                            <label class="aiu-oauth-authorize__label" for="password">Password</label>
+                                            <input class="aiu-oauth-authorize__input" type="password" id="password" name="password" required autocomplete="off">
+                                        </div>
+            HTML;
+    }
+
+    private function buildMfaFields(): string
+    {
+        return <<<'HTML'
+                                        <p class="aiu-oauth-authorize__lead">Enter the authentication code from your MFA provider.</p>
+                                        <div class="aiu-oauth-authorize__field">
+                                            <label class="aiu-oauth-authorize__label" for="totp">Authentication code</label>
+                                            <input class="aiu-oauth-authorize__input" type="text" id="totp" name="totp" inputmode="numeric" autofocus autocomplete="one-time-code">
+                                        </div>
+                                        <div class="aiu-oauth-authorize__field">
+                                            <label class="aiu-oauth-authorize__label" for="rc">Recovery code</label>
+                                            <input class="aiu-oauth-authorize__input" type="text" id="rc" name="rc" autocomplete="off">
+                                        </div>
+            HTML;
     }
 
     /** @param array<string, mixed> $params */
