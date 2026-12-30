@@ -46,6 +46,7 @@ final class SatelliteToolPlanServiceTest extends TestCase
                 't3cs_save_datasource' => ToolSeverity::Write,
                 't3cs_list_datasources' => ToolSeverity::Read,
                 't3ac_chatbot_settings' => ToolSeverity::Write,
+                't3as_search_settings' => ToolSeverity::Write,
                 't3ac_chatbot_settings_get' => ToolSeverity::Read,
                 'pages_get' => ToolSeverity::Read,
             ]),
@@ -101,6 +102,23 @@ final class SatelliteToolPlanServiceTest extends TestCase
         self::assertSame(SatelliteToolPlanService::PLAN_KIND_TOOL_CONFIRMATION, $plan->context['planKind'] ?? null);
         self::assertSame(['pageId' => 3], $plan->context['arguments'] ?? null);
         self::assertNotSame('', $plan->context['summary'] ?? '');
+    }
+
+    #[Test]
+    public function theCardHidesAPasswordButThePlanKeepsTheRealValue(): void
+    {
+        $settings = '{"solrUsername": "qa_user", "solrPassword": "QAGapSecret123"}';
+        $plan = $this->service->plan('t3as_search_settings', [
+            'operation' => 'update',
+            'rootPageId' => 1,
+            'settingsJson' => $settings,
+        ]);
+
+        self::assertSame($settings, $plan->context['arguments']['settingsJson'] ?? null);
+        $shown = json_encode($plan->context['displayArguments'] ?? [], JSON_UNESCAPED_UNICODE);
+        self::assertStringNotContainsString('QAGapSecret123', (string) $shown);
+        self::assertStringContainsString('qa_user', (string) $shown);
+        self::assertStringContainsString('••••••', (string) $shown);
     }
 
     #[Test]

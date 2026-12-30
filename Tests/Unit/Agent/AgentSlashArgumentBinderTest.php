@@ -283,4 +283,70 @@ final class AgentSlashArgumentBinderTest extends TestCase
             ['name' => 'storageUid', 'type' => 'int', 'required' => false, 'default' => '1'],
         ];
     }
+
+    /**
+     * @param list<array{name: string, type: string, required: bool, default: string|null}> $params
+     */
+    #[Test]
+    #[DataProvider('nonNumericIdProvider')]
+    public function aNonNumericPositionalIdIsRefusedWhenTheToolHasNoFreeText(array $params, string $remainder): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('That id is not valid. Use a positive number.');
+        $this->binder->bind([], $remainder, $params);
+    }
+
+    /**
+     * @return iterable<string, array{0: list<array{name: string, type: string, required: bool, default: string|null}>, 1: string}>
+     */
+    public static function nonNumericIdProvider(): iterable
+    {
+        $chatbotList = [
+            ['name' => 'pageId', 'type' => 'int', 'required' => false, 'default' => '0'],
+        ];
+        $chatbotGet = [
+            ['name' => 'chatbotUid', 'type' => 'int', 'required' => true, 'default' => null],
+        ];
+        $searchSettings = [
+            ['name' => 'rootPageId', 'type' => 'int', 'required' => true, 'default' => null],
+        ];
+        yield 'chatbot list word' => [$chatbotList, 'abc'];
+        yield 'chatbot list decimal' => [$chatbotList, '1.5'];
+        yield 'chatbot get word' => [$chatbotGet, 'abc'];
+        yield 'chatbot get sql-like' => [$chatbotGet, '"1 OR 1=1"'];
+        yield 'search settings word' => [$searchSettings, 'abc'];
+    }
+
+    #[Test]
+    public function numericAndNegativePositionalIdsKeepTheirBehaviour(): void
+    {
+        $params = [
+            ['name' => 'pageId', 'type' => 'int', 'required' => false, 'default' => '0'],
+        ];
+
+        self::assertSame(['pageId' => 999999], $this->binder->bind([], '999999', $params));
+        self::assertSame(['pageId' => 0], $this->binder->bind([], '0', $params));
+    }
+
+    #[Test]
+    public function freeTextIsStillBoundWhenTheToolHasAStringParameter(): void
+    {
+        $params = [
+            ['name' => 'rootPageId', 'type' => 'int', 'required' => true, 'default' => null],
+            ['name' => 'usageType', 'type' => 'string', 'required' => false, 'default' => ''],
+        ];
+
+        self::assertSame(['usageType' => 'search'], $this->binder->bind([], 'search', $params));
+    }
+
+    #[Test]
+    public function textAfterAJsonIdIsNotTreatedAsABadId(): void
+    {
+        $params = [
+            ['name' => 'pageId', 'type' => 'int', 'required' => false, 'default' => '0'],
+        ];
+
+        self::assertSame(['pageId' => 5], $this->binder->bind(['pageId' => 5], 'abc', $params));
+    }
+
 }

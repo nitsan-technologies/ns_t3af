@@ -750,6 +750,90 @@ final class AgentRunnerTest extends TestCase
     }
 
     #[Test]
+    public function seoRequestWithoutT3aiSaysT3aiIsNeeded(): void
+    {
+        $this->resetLoadedExtensions();
+
+        foreach ([
+            'make this page look better in Google',
+            'our Summer Offers page needs a better Google title and description. can you write good ones and set them?',
+            "our 'Home' page (uid 48) needs a better Google title and description. can you write good ones and set them?",
+            'Write SEO texts for this page',
+            'Create a new meta description for this page',
+            'Erstelle SEO-Texte für diese Seite',
+            'Schreibe eine Meta-Beschreibung für diese Seite',
+            'Verbessere den Google-Titel dieser Seite',
+            'Optimiere diese Seite für Google',
+        ] as $message) {
+            $result = $this->runScripted([], message: $message);
+
+            self::assertSame([], $this->requests, $message);
+            self::assertCount(1, $result['messages']);
+            self::assertSame('info', $result['messages'][0]['meta']['type']);
+            self::assertSame('agent.seo.needsT3ai', $result['messages'][0]['content']);
+        }
+    }
+
+    #[Test]
+    public function seoRequestWithT3aiInstalledReachesTheModel(): void
+    {
+        $this->mockLoadedExtensions(['ns_t3ai']);
+
+        foreach ([
+            'make this page look better in Google',
+            'Write SEO texts for this page',
+            'Erstelle SEO-Texte für diese Seite',
+        ] as $message) {
+            $this->requests = [];
+            $result = $this->runScripted([new AiToolCallingResponse('Done.', 'gpt-test', 'openai')], message: $message);
+
+            self::assertCount(1, $this->requests, $message);
+            self::assertStringNotContainsString('agent.seo.needsT3ai', (string) $result['messages'][0]['content']);
+        }
+    }
+
+    #[Test]
+    public function creatingAPageNamedGoogleWithoutT3aiReachesTheModel(): void
+    {
+        $this->resetLoadedExtensions();
+
+        $result = $this->runScripted(
+            [new AiToolCallingResponse('Done.', 'gpt-test', 'openai')],
+            message: 'Create a page called Google Fonts with a text element',
+        );
+
+        self::assertNotSame([], $this->requests);
+        self::assertStringNotContainsString('agent.seo.needsT3ai', (string) $result['messages'][0]['content']);
+    }
+
+    #[Test]
+    public function otherRequestsAreNoSeoGeneration(): void
+    {
+        foreach ([
+            "Rename this page to 'Home Renamed'",
+            'Show the meta description of this page',
+            'What is the SEO title of this page?',
+            'Improve the metadata of this image',
+            'Write metadata for this file',
+            "Set the meta description to 'Open daily'",
+            "Write a meta description and set it to 'Open daily'",
+            'Create a page, then write SEO texts for it',
+            'Create a page called Google Fonts with a text element',
+            'Create a page about Google title tips',
+            'Create a new page with SEO texts',
+            'Erstelle eine Seite über Suchmaschinenmarketing',
+            'Erstelle eine neue Seite mit SEO-Texten',
+            'Create a content element about SEO texts',
+            'Write a blog post about SEO titles',
+            'Improve the Google Maps description',
+            'Write a guide about meta descriptions',
+            'Zeige die Meta-Beschreibung dieser Seite',
+        ] as $message) {
+            self::assertFalse(AgentRunner::asksToGeneratePageSeoTexts($message), $message);
+        }
+    }
+
+    #[Test]
     public function compoundPremiumRequestStillReachesTheModel(): void
     {
         $this->resetLoadedExtensions();
@@ -1061,6 +1145,60 @@ final class AgentRunnerTest extends TestCase
             [$card, $pageCard],
             'How many chatbot messages were there?',
         ));
+    }
+
+    #[Test]
+    public function aRuleOrToneForOurSearchKeepsItsSearchSettingsCard(): void
+    {
+        $card = [
+            'role' => 'assistant',
+            'content' => 'Change AI search settings',
+            'meta' => [
+                'type' => 'inline_draft',
+                'draft' => ['tool' => 't3as_search_settings', 'arguments' => ['operation' => 'update']],
+            ],
+        ];
+        foreach ([
+            'our search should never mention other brands like Lakme or L\'Oreal in its answers',
+            'the answers in our search are too long and kinda robotic. can you make them shorter and friendlier?',
+        ] as $request) {
+            self::assertTrue(AgentRunner::asksToChangeSearchBehavior($request), $request);
+            self::assertCount(1, AgentRunner::withoutUnaskedSearchSettingsCards([$card], $request), $request);
+        }
+
+        // Usage, the chatbot, a data source and a plain list of suggested questions are other requests.
+        foreach ([
+            'How is the search being used? Which questions do people ask most this month?',
+            'Is the chatbot used more this month than last month?',
+            'The search should not use this source, only the chatbot',
+            'our chatbot should never recommend other brands',
+            'Which suggested questions does the search show?',
+        ] as $request) {
+            self::assertFalse(AgentRunner::asksToChangeSearchBehavior($request), $request);
+            self::assertSame([], AgentRunner::withoutUnaskedSearchSettingsCards([$card], $request), $request);
+        }
+    }
+
+    #[Test]
+    public function aSearchRuleOrToneKeepsOnlyTheFieldsTheEditorAskedFor(): void
+    {
+        $rule = AgentRunner::searchSettingsArgumentsForRequest(
+            ['settingsJson' => '{"instructions":"Never mention other brands.","enableAiSearch":true,"primaryColor":"#ffffff"}'],
+            'our search should never mention other brands like Lakme or L\'Oreal in its answers',
+        );
+        self::assertSame(
+            ['instructions' => 'Never mention other brands.'],
+            json_decode((string) $rule['settingsJson'], true),
+        );
+
+        $tone = AgentRunner::searchSettingsArgumentsForRequest(
+            ['settingsJson' => '{"resultStyle":"shortAnswer","instructions":"Be friendly.","enableAiSearch":false}'],
+            'the answers in our search are too long and kinda robotic. can you make them shorter and friendlier?',
+        );
+        self::assertSame(
+            ['resultStyle' => 'shortAnswer', 'instructions' => 'Be friendly.'],
+            json_decode((string) $tone['settingsJson'], true),
+        );
     }
 
     #[Test]

@@ -68,7 +68,7 @@ final class SymfonyAiPlatform
             $options['temperature'] = $this->provider->temperature;
         }
 
-        $result = $this->platform->invoke($modelId, $messageBag, $options);
+        $result = $this->invokeWithSamplingFallback($modelId, $messageBag, $options);
         $raw = $this->extractRawResponse($result);
         // Result objects first: reasoning models answer with several parts (thinking + text / tool calls).
         $content = SymfonyAiResultReader::text($result);
@@ -159,7 +159,7 @@ final class SymfonyAiPlatform
                 throw new AdapterRuntimeException('No valid messages for Symfony AI completion.');
             }
 
-            return $this->platform->invoke($modelId, $messageBag, $options);
+            return $this->invokeWithSamplingFallback($modelId, $messageBag, $options);
         }
 
         if (is_array($payload)) {
@@ -168,19 +168,58 @@ final class SymfonyAiPlatform
                 if ($messages !== []) {
                     $messageBag = $this->messageBagFactory->createFromChatMessages($messages);
                     if ($messageBag !== null) {
-                        return $this->platform->invoke($modelId, $messageBag, $options);
+                        return $this->invokeWithSamplingFallback($modelId, $messageBag, $options);
                     }
                 }
             }
 
-            return $this->platform->invoke($modelId, $payload, $options);
+            return $this->invokeWithSamplingFallback($modelId, $payload, $options);
         }
 
         if (is_object($payload)) {
-            return $this->platform->invoke($modelId, $payload, $options);
+            return $this->invokeWithSamplingFallback($modelId, $payload, $options);
         }
 
         throw new AdapterRuntimeException('Unsupported Symfony AI invoke payload.');
+    }
+
+    /**
+     * Repeats the request once without temperature & co. when the provider rejects them for this model.
+     *
+     * Symfony AI returns a deferred result, so the rejection only shows when that is read. It is read here for
+     * that reason: the deferred result keeps its result or error, so any other error still reaches the caller
+     * where it did before. A streamed answer is only opened by this, no text has been passed on yet.
+     *
+     * @param array<string, mixed> $options
+     */
+    private function invokeWithSamplingFallback(string $modelId, mixed $input, array $options): mixed
+    {
+        if (!method_exists($this->platform, 'invoke')) {
+            throw new AdapterRuntimeException('Symfony AI platform does not support invoke().');
+        }
+
+        $result = null;
+        try {
+            $result = $this->platform->invoke($modelId, $input, $options);
+            if (
+                is_object($result)
+                && ModelSamplingCapability::stripSamplingOptions($options) !== $options
+                && method_exists($result, 'getResult')
+            ) {
+                $result->getResult();
+            }
+
+            return $result;
+        } catch (\Throwable $exception) {
+            if (ModelSamplingCapability::shouldRetryWithoutSampling($exception, $options)) {
+                return $this->platform->invoke($modelId, $input, ModelSamplingCapability::stripSamplingOptions($options));
+            }
+            if ($result !== null) {
+                return $result;
+            }
+
+            throw $exception;
+        }
     }
 
     /**

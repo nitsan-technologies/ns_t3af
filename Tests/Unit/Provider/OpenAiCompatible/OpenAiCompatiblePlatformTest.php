@@ -74,6 +74,34 @@ final class OpenAiCompatiblePlatformTest extends TestCase
         self::assertSame('ok', $result['content']);
     }
 
+    public function testRejectedTemperatureIsLeftOutOfTheRetryForAnUnknownModel(): void
+    {
+        $bodies = [];
+        $factory = $this->createMock(RequestFactory::class);
+        $factory->expects(self::exactly(2))
+            ->method('request')
+            ->willReturnCallback(static function (string $url, string $method, array $options) use (&$bodies): Response {
+                $bodies[] = $options['json'] ?? [];
+
+                return count($bodies) === 1
+                    ? new Response(400, [], '{"error":{"message":"Unsupported parameter: \'temperature\' is not supported with this model."}}')
+                    : new Response(200, [], '{"choices":[{"message":{"content":"ok"}}]}');
+            });
+
+        $adapter = new OpenAiCompatibleAdapter(new CredentialCipher(), $factory);
+        $provider = $this->makeProvider(
+            adapterType: Provider::ADAPTER_OPENAI_COMPATIBLE,
+            endpointUrl: 'https://api.openai.com/v1',
+            apiKeyCipher: '',
+        );
+
+        $result = $this->platform($adapter, $provider)->invoke('future-model', 'hello');
+
+        self::assertSame('ok', $result['content']);
+        self::assertArrayHasKey('temperature', $bodies[0]);
+        self::assertArrayNotHasKey('temperature', $bodies[1]);
+    }
+
     public function testInvokeIncludesTemperatureForGpt4o(): void
     {
         $factory = $this->createMock(RequestFactory::class);

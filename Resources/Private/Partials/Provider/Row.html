@@ -65,24 +65,33 @@
         </f:if>
     </td>
     <td data-aiu-provider-status>
-        <f:if condition="{provider.lastStatus} == 'connected'">
+        <f:if condition="{provider.isEnabled} == 1">
             <f:then>
-                <span class="badge badge-success">
-                    Connected
-                </span>
-            </f:then>
-            <f:else>
-                <f:if condition="{provider.lastStatus} == 'disconnected'">
+                <f:if condition="{provider.lastStatus} == 'connected'">
                     <f:then>
-                        <span class="badge badge-danger">Disconnected
+                        <span class="badge badge-success">
+                            Connected
                         </span>
                     </f:then>
                     <f:else>
-                        <span class="badge badge-warning">
-                             unknown
-                        </span>
+                        <f:if condition="{provider.lastStatus} == 'disconnected'">
+                            <f:then>
+                                <span class="badge badge-danger">Disconnected
+                                </span>
+                            </f:then>
+                            <f:else>
+                                <span class="badge badge-warning">
+                                     unknown
+                                </span>
+                            </f:else>
+                        </f:if>
                     </f:else>
                 </f:if>
+            </f:then>
+            <f:else>
+                <span class="badge badge-default">
+                    <f:translate key="LLL:EXT:ns_t3af/Resources/Private/Language/locallang_mod_dashboard.xlf:dashboard.provider.status.disabled" default="Disabled" />
+                </span>
             </f:else>
         </f:if>
     </td>

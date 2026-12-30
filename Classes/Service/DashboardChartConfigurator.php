@@ -105,9 +105,9 @@ final class DashboardChartConfigurator
     }
 
     /**
-     * @param list<array{extensionKey:string,requests:int,cost:float}> $byExtension
+     * @param list<array<string, mixed>> $byExtension
      */
-    public function extensionDonutChart(array $byExtension, string $label): string
+    public function extensionDonutChart(array $byExtension, string $label, string $valueKey = 'cost'): string
     {
         $labels = [];
         $values = [];
@@ -120,8 +120,9 @@ final class DashboardChartConfigurator
                 continue;
             }
             $labels[] = $key;
-            $values[] = (float) ($row['cost'] ?? 0.0) > 0
-                ? round((float) $row['cost'], 4)
+            $metric = (float) ($row[$valueKey] ?? 0.0);
+            $values[] = $metric > 0.0
+                ? round($metric, 4)
                 : (int) ($row['requests'] ?? 0);
             $colors[] = $palette[$index % count($palette)];
             $index++;

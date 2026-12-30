@@ -1375,7 +1375,7 @@ final class AiService implements AiServiceInterface
             return $platform->{$method}(
                 $modelId,
                 $payload,
-                ModelSamplingCapability::filterInvokeOptions($modelId, $invokeOptions),
+                ModelSamplingCapability::stripSamplingOptions($invokeOptions),
             );
         }
     }

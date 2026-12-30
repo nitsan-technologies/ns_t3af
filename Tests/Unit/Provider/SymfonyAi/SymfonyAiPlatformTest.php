@@ -382,6 +382,62 @@ final class SymfonyAiPlatformTest extends TestCase
         self::assertSame(['gemini-3.5-flash'], $inner->models);
     }
 
+    #[Test]
+    public function gpt6RequestsNeverCarryTemperature(): void
+    {
+        $inner = new SymfonyAiDeferredPlatformStub();
+        $service = new SymfonyAiPlatform($inner, $this->makeProvider(), new SymfonyAiMessageBagFactory());
+
+        $service->invoke('gpt-6-astra', 'Hi', ['temperature' => 0.0]);
+        $service->invoke('gpt-6-astra', 'Hi', ['stream' => true]);
+        $service->invokeWithTools('gpt-6-astra', [['role' => 'user', 'content' => 'Hi']], []);
+
+        self::assertCount(3, $inner->options);
+        foreach ($inner->options as $options) {
+            self::assertArrayNotHasKey('temperature', $options);
+        }
+    }
+
+    #[Test]
+    public function temperatureRejectedByTheDeferredResultIsLeftOutOfTheRetry(): void
+    {
+        $rejection = "Unsupported parameter: 'temperature' is not supported with this model.";
+
+        foreach ([[], ['stream' => true]] as $extra) {
+            $inner = new SymfonyAiDeferredPlatformStub($rejection);
+            $service = new SymfonyAiPlatform($inner, $this->makeProvider(), new SymfonyAiMessageBagFactory());
+
+            $result = $service->invoke('future-model', 'Hi', $extra);
+
+            self::assertInstanceOf(SymfonyAiDeferredResultStub::class, $result);
+            self::assertSame('ok', $result->asText());
+            self::assertCount(2, $inner->options);
+            self::assertSame(0.7, $inner->options[0]['temperature']);
+            self::assertSame($extra, $inner->options[1]);
+        }
+
+        $inner = new SymfonyAiDeferredPlatformStub($rejection);
+        $service = new SymfonyAiPlatform($inner, $this->makeProvider(), new SymfonyAiMessageBagFactory());
+        $answer = $service->invokeWithTools('future-model', [['role' => 'user', 'content' => 'Hi']], []);
+
+        self::assertSame('ok', $answer['content']);
+        self::assertCount(2, $inner->options);
+    }
+
+    #[Test]
+    public function otherDeferredErrorsAreNotRetriedAndStillShowWhenTheResultIsRead(): void
+    {
+        $inner = new SymfonyAiDeferredPlatformStub('Rate limit reached');
+        $service = new SymfonyAiPlatform($inner, $this->makeProvider(), new SymfonyAiMessageBagFactory());
+
+        $result = $service->invoke('gpt-4.1-mini', 'Hi');
+
+        self::assertCount(1, $inner->options);
+        self::assertInstanceOf(SymfonyAiDeferredResultStub::class, $result);
+        $this->expectExceptionMessage('Rate limit reached');
+        $result->asText();
+    }
+
     private function makeProvider(string $adapterType = 'symfony.openai'): Provider
     {
         return new Provider(
@@ -436,5 +492,49 @@ final class SymfonyAiTextResultStub
     public function asText(): string
     {
         return $this->text;
+    }
+}
+
+/**
+ * Fails like Symfony AI: invoke() returns, the error shows when the result is read.
+ */
+final class SymfonyAiDeferredPlatformStub
+{
+    /** @var list<array<string, mixed>> */
+    public array $options = [];
+
+    public function __construct(
+        private readonly string $errorWithTemperature = '',
+    ) {}
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    public function invoke(string $modelId, mixed $input, array $options = []): SymfonyAiDeferredResultStub
+    {
+        $this->options[] = $options;
+
+        return new SymfonyAiDeferredResultStub(isset($options['temperature']) ? $this->errorWithTemperature : '');
+    }
+}
+
+final class SymfonyAiDeferredResultStub
+{
+    public function __construct(
+        private readonly string $error,
+    ) {}
+
+    public function getResult(): SymfonyAiTextResultStub
+    {
+        if ($this->error !== '') {
+            throw new \RuntimeException($this->error);
+        }
+
+        return new SymfonyAiTextResultStub('ok');
+    }
+
+    public function asText(): string
+    {
+        return $this->getResult()->asText();
     }
 }

@@ -32,6 +32,12 @@ final class AgentRestoreRequest
         if ($text === '') {
             return false;
         }
+        // "Set the description to 'MT undo test'" is a write, not an undo request.
+        $withoutQuotes = preg_replace('/([\'"“”„])(?:\\\\.|(?!\1).)*\1/u', ' ', $text) ?? $text;
+        $withoutQuotes = trim($withoutQuotes);
+        if ($withoutQuotes === '') {
+            return false;
+        }
 
         return preg_match(
             '/(?:'
@@ -44,7 +50,7 @@ final class AgentRestoreRequest
             . '|zur(?:ü|ue)cksetzen'
             . '|(?<![\p{L}\p{N}_])alten?\b.{0,80}?\bzur(?:ü|ue)ck'
             . ')/iu',
-            $text,
+            $withoutQuotes,
         ) === 1;
     }
 

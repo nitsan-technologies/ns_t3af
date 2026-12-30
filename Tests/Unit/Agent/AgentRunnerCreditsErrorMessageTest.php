@@ -21,6 +21,7 @@ namespace NITSAN\NsT3AF\Tests\Unit\Agent;
 
 use NITSAN\NsT3AF\Agent\Service\AgentRunner;
 use NITSAN\NsT3AF\Credits\Exception\CreditsApiException;
+use NITSAN\NsT3AF\Credits\Exception\InsufficientCreditsException;
 use NITSAN\NsT3AF\Credits\Service\CreditsApiErrorMessageResolver;
 use PHPUnit\Framework\TestCase;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
@@ -38,6 +39,12 @@ final class AgentRunnerCreditsErrorMessageTest extends TestCase
             {
                 if (str_contains($label, 'token_ip_mismatch')) {
                     return 'IP lock mismatch friendly text.';
+                }
+                if (str_ends_with($label, 'insufficient_credits.topup_hint')) {
+                    return 'Purchase more credits: %s';
+                }
+                if (str_ends_with($label, 'insufficient_credits')) {
+                    return 'Your credits have been exhausted.';
                 }
 
                 return '';
@@ -65,6 +72,27 @@ final class AgentRunnerCreditsErrorMessageTest extends TestCase
         $message = $this->invokeCreditsErrorMessage($wrapped, new BackendUserAuthentication());
 
         self::assertSame('IP lock mismatch friendly text.', $message);
+    }
+
+    public function testExhaustedCreditsUseTheFriendlyMessageWithTheTopupHint(): void
+    {
+        $error = new InsufficientCreditsException('Insufficient credits', 'https://example.test/topup');
+
+        $message = $this->invokeCreditsErrorMessage($error, new BackendUserAuthentication());
+
+        self::assertStringContainsString('Your credits have been exhausted.', $message);
+        self::assertStringContainsString('Purchase more credits: https://example.test/topup', $message);
+        self::assertStringNotContainsString('Insufficient credits', $message);
+    }
+
+    public function testExhaustedCreditsNeverShowTheRawCode(): void
+    {
+        $wrapped = new \RuntimeException('wrapper', 0, new InsufficientCreditsException('insufficient_credits'));
+
+        self::assertSame(
+            'Your credits have been exhausted.',
+            $this->invokeCreditsErrorMessage($wrapped, new BackendUserAuthentication()),
+        );
     }
 
     private function invokeCreditsErrorMessage(\Throwable $error, BackendUserAuthentication $user): string

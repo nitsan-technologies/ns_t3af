@@ -71,6 +71,8 @@ final class CreditsApiErrorCodes
 
     /** Client-side codes (not emitted by remote API). */
     public const NETWORK_ERROR = 'network_error';
+    /** The HTTP client timed out waiting for T3Planet Credits (distinct from a reachability failure). */
+    public const CLIENT_TIMEOUT = 'client_timeout';
     public const INVALID_RESPONSE = 'invalid_response';
     public const LICENSE_KEYS_MISSING = 'license_keys_missing';
     public const NO_LICENSES = 'no_licenses';
@@ -98,6 +100,7 @@ final class CreditsApiErrorCodes
             self::METHOD_NOT_ALLOWED => 405,
             self::CONTENT_REMOVED => 410,
             self::LICENSE_KEYS_MISSING, self::NO_LICENSES, self::FEATURE_KEY_REQUIRED, self::CONTACT_REQUIRED, self::BATCH_INVALID, 'invalid_claim_code', 'claim_code_expired', 'claim_code_used' => 400,
+            self::CLIENT_TIMEOUT => 504,
             self::NETWORK_ERROR, self::INVALID_RESPONSE, self::API_ERROR => 502,
             default => 500,
         };

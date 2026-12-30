@@ -122,15 +122,23 @@ final class AgentMessageParser
      */
     private static function namedArguments(string $rest): ?array
     {
-        $tokens = preg_split('/\s+/', $rest) ?: [];
+        // Quoted values may contain spaces: chatbotUid="1 OR 1=1" is one argument, not three words.
+        $tokens = preg_split('/\s*((?:[^\s"\']+=)?(?:"[^"]*"|\'[^\']*\')|[^\s"\']+)\s*/', trim($rest), -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY) ?: [];
         $arguments = [];
         $leftover = [];
         foreach ($tokens as $token) {
-            if (preg_match('/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/', $token, $matches) !== 1 || $matches[2] === '') {
+            // The quotes belong to the value only: key="a b" is named, "key=a" stays free text.
+            if (preg_match('/^([A-Za-z_][A-Za-z0-9_]*)=(?:"([^"]*)"|\'([^\']*)\'|(.*))$/', $token, $matches) !== 1) {
                 $leftover[] = $token;
                 continue;
             }
-            $arguments[$matches[1]] = self::castNamedValue($matches[2]);
+            $value = ($matches[2] ?? '') !== '' ? $matches[2] : (($matches[3] ?? '') !== '' ? $matches[3] : ($matches[4] ?? ''));
+            $matches[2] = $value;
+            if ($matches[2] === '') {
+                $leftover[] = $token;
+                continue;
+            }
+            $arguments[$matches[1]] = preg_match('/^-?\d+$/', trim($matches[2])) === 1 ? (int) trim($matches[2]) : trim($matches[2]);
         }
         if ($arguments === []) {
             return null;
@@ -140,15 +148,5 @@ final class AgentMessageParser
             'arguments' => $arguments,
             'remainder' => implode(' ', $leftover),
         ];
-    }
-
-    private static function castNamedValue(string $value): int|string
-    {
-        $value = trim($value, "\"'");
-        if (preg_match('/^-?\d+$/', $value) === 1) {
-            return (int) $value;
-        }
-
-        return $value;
     }
 }

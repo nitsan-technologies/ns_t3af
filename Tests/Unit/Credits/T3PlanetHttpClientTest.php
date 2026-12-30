@@ -134,6 +134,43 @@ final class T3PlanetHttpClientTest extends TestCase
         self::assertTrue($payload['status']);
     }
 
+    public function testTransportTimeoutIsClientTimeoutNotNetworkError(): void
+    {
+        $factory = $this->createMock(RequestFactory::class);
+        $factory->expects(self::once())
+            ->method('request')
+            ->willThrowException(new \RuntimeException('Idle timeout reached for "https://composer.example/API/AI/Chat".'));
+
+        $client = $this->createClient($factory);
+
+        try {
+            $client->postJson('Chat', ['domain' => 'example.test'], 'token', null, 4);
+            self::fail('Expected CreditsApiException');
+        } catch (CreditsApiException $exception) {
+            self::assertSame(CreditsApiErrorCodes::CLIENT_TIMEOUT, $exception->errorCode);
+            self::assertStringContainsString('did not answer within 4 s', $exception->getMessage());
+            self::assertStringNotContainsString('Could not reach', $exception->getMessage());
+        }
+    }
+
+    public function testTransportConnectFailureStaysNetworkError(): void
+    {
+        $factory = $this->createMock(RequestFactory::class);
+        $factory->expects(self::once())
+            ->method('request')
+            ->willThrowException(new \RuntimeException('Could not resolve host composer.example'));
+
+        $client = $this->createClient($factory);
+
+        try {
+            $client->postJson('Chat', ['domain' => 'example.test'], 'token');
+            self::fail('Expected CreditsApiException');
+        } catch (CreditsApiException $exception) {
+            self::assertSame(CreditsApiErrorCodes::NETWORK_ERROR, $exception->errorCode);
+            self::assertSame('Could not reach the T3Planet Credits API.', $exception->getMessage());
+        }
+    }
+
     public function testPostSpeakJsonUsesExtendedTimeout(): void
     {
         $factory = $this->createMock(RequestFactory::class);

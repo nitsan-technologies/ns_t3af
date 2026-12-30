@@ -2855,6 +2855,10 @@
                 <source>Inactive</source>
                 <target>Inaktiv</target>
             </trans-unit>
+            <trans-unit id="dashboard.provider.status.disabled">
+                <source>Disabled</source>
+                <target>Deaktiviert</target>
+            </trans-unit>
             <trans-unit id="dashboard.provider.lastUsed">
                 <source>last used: %s</source>
                 <target>zuletzt verwendet: %s</target>

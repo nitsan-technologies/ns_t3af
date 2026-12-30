@@ -22,21 +22,21 @@ jobs:
         run: chmod +x Build/Scripts/runTests.sh
 
       - name: Install testing system
-        run: Build/Scripts/runTests.sh -t 13 -p ${{ matrix.php }} -s composerInstallHighest
+        run: Build/Scripts/runTests.sh -t 13 -p ${{ matrix.php }} -b docker -s composerInstallHighest
 
       - name: Lint PHP
-        run: Build/Scripts/runTests.sh -t 13 -p ${{ matrix.php }} -s lint
+        run: Build/Scripts/runTests.sh -t 13 -p ${{ matrix.php }} -b docker -s lint
 
       - if: matrix.php == '8.3'
         name: Validate code against CGL
-        run: PHP_CS_FIXER_IGNORE_ENV=1 Build/Scripts/runTests.sh -t 13 -p ${{ matrix.php }} -s cgl -n
+        run: PHP_CS_FIXER_IGNORE_ENV=1 Build/Scripts/runTests.sh -t 13 -p ${{ matrix.php }} -b docker -s cgl -n
 
       - name: Unit Tests
-        run: Build/Scripts/runTests.sh -t 13 -p ${{ matrix.php }} -s unit
+        run: Build/Scripts/runTests.sh -t 13 -p ${{ matrix.php }} -b docker -s unit
 
       - name: Functional Tests
-        run: Build/Scripts/runTests.sh -t 13 -p ${{ matrix.php }} -d sqlite -s functional
+        run: Build/Scripts/runTests.sh -t 13 -p ${{ matrix.php }} -b docker -d sqlite -s functional
 
       - if: matrix.php == '8.3'
         name: PHPStan
-        run: Build/Scripts/runTests.sh -t 13 -p ${{ matrix.php }} -s composer -- stan
+        run: Build/Scripts/runTests.sh -t 13 -p ${{ matrix.php }} -b docker -s composer -- stan

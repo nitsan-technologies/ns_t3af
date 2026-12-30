@@ -375,8 +375,10 @@ final class AgentToolResultPresenterTest extends TestCase
             'message' => 'Sync requested for all sources.',
         ], true);
 
-        self::assertSame('Sync was requested for "Sitemap".', $one['content']);
-        self::assertSame('Sync was requested for all 14 data sources.', $all['content']);
+        self::assertStringStartsWith('Sync was requested for "Sitemap".', $one['content']);
+        self::assertStringStartsWith('Sync was requested for all 14 data sources.', $all['content']);
+        self::assertStringContainsString('next scheduler run', $one['content']);
+        self::assertStringContainsString('does not know the new content', $all['content']);
     }
 
     #[Test]
@@ -450,4 +452,256 @@ final class AgentToolResultPresenterTest extends TestCase
         self::assertStringNotContainsString('July', $presented['content']);
         self::assertStringNotContainsString('August', $presented['content']);
     }
+
+    #[Test]
+    public function usageAnalyticsReadSplitsSearchAndChatbotFeedback(): void
+    {
+        $ai = $this->createMock(AiServiceInterface::class);
+        $ai->expects(self::never())->method('complete');
+        $presented = $this->createPresenter($ai)->present('t3cs_usage_analytics_summary', [
+            'period' => 'this_month',
+            'periodFrom' => '2026-10-01',
+            'periodTo' => '2026-10-30',
+            'totalSearchCount' => 232,
+            'totalChatCount' => 1052,
+            'feedbackPositiveCount' => 20,
+            'feedbackNegativeCount' => 15,
+            'searchFeedbackPositiveCount' => 1,
+            'searchFeedbackNegativeCount' => 5,
+            'chatbotFeedbackPositiveCount' => 19,
+            'chatbotFeedbackNegativeCount' => 13,
+        ], true);
+
+        self::assertStringContainsString('15 negative feedback', $presented['content']);
+        self::assertStringContainsString('Search feedback: 1 positive, 5 negative', $presented['content']);
+        self::assertStringContainsString('Chatbot feedback: 19 positive, 13 negative', $presented['content']);
+    }
+
+    #[Test]
+    public function chatbotListNamesEachBot(): void
+    {
+        $ai = $this->createMock(AiServiceInterface::class);
+        $ai->expects(self::never())->method('complete');
+        $presented = $this->createPresenter($ai)->present('t3ac_chatbot_list', [
+            'total' => 1,
+            'summary' => '1 chatbot(s), 1 on the site of page 1.',
+            'items' => [
+                [
+                    'chatbotUid' => 1,
+                    'title' => 'AI Chatbot',
+                    'active' => true,
+                    'siteRootPageId' => 1,
+                    'onThisSite' => true,
+                ],
+            ],
+        ], true);
+
+        self::assertStringContainsString('AI Chatbot (uid 1) – active', $presented['content']);
+        self::assertStringContainsString('this site', $presented['content']);
+        self::assertSame($presented['content'], $presented['summary']);
+    }
+
+    #[Test]
+    public function chatbotSettingsReadSkipsLegacyCriticalFields(): void
+    {
+        $ai = $this->createMock(AiServiceInterface::class);
+        $ai->expects(self::never())->method('complete');
+        $presented = $this->createPresenter($ai)->present('t3ac_chatbot_settings_get', [
+            'operation' => 'get',
+            'chatbotUid' => 1,
+            'settings' => [
+                'uid' => 1,
+                'title' => 'AI Chatbot',
+                'active' => 1,
+                'first_message' => 'Hi, how can I help you?',
+                'color' => '#1a73e8',
+                'position' => 'right',
+                'chatbot_language' => '0',
+                'chatbot_root_page' => 1,
+                'instructions' => '',
+                'model' => '',
+                'role' => '',
+                'root_page' => 0,
+            ],
+        ], true);
+
+        self::assertStringContainsString('AI Chatbot (uid 1) is active.', $presented['content']);
+        self::assertStringContainsString('Welcome message', $presented['content']);
+        self::assertStringContainsString('Chat transcripts are not emailed.', $presented['content']);
+        self::assertStringNotContainsString('critical', mb_strtolower($presented['content']));
+        self::assertStringNotContainsString('model', mb_strtolower($presented['content']));
+        self::assertStringNotContainsString('role', mb_strtolower($presented['content']));
+        self::assertSame($presented['content'], $presented['summary']);
+    }
+
+    #[Test]
+    public function chatbotSettingsReadNamesTranscriptsAndVisitorLanguage(): void
+    {
+        $ai = $this->createMock(AiServiceInterface::class);
+        $ai->expects(self::never())->method('complete');
+        $presented = $this->createPresenter($ai)->present('t3ac_chatbot_settings_get', [
+            'operation' => 'get',
+            'chatbotUid' => 1,
+            'settings' => [
+                'uid' => 1,
+                'title' => 'AI Chatbot',
+                'active' => 1,
+                'first_message' => 'Hi',
+                'chatbot_language' => '0',
+                'answer_in_visitor_language' => 1,
+                'enable_email_transcript' => 1,
+                'email_transcript_from' => 'support@example.com',
+                'instructions' => '',
+            ],
+        ], true);
+
+        self::assertStringContainsString('visitor\'s language', $presented['content']);
+        self::assertStringNotContainsString('Default language id', $presented['content']);
+        self::assertStringContainsString('Chat transcript emails are switched on', $presented['content']);
+        self::assertStringContainsString('support@example.com', $presented['content']);
+        self::assertStringNotContainsString('not emailed', $presented['content']);
+    }
+
+    #[Test]
+    public function aFailedQueueRowIncludesTheErrorMessage(): void
+    {
+        $presented = $this->createPresenter()->present('t3cs_list_queue_items', [
+            'count' => 1,
+            'items' => [[
+                'uid' => 42,
+                'path' => '/makeup/blush',
+                'status' => 'Failed',
+                'errorMessage' => 'HTTP 404 while fetching the page',
+            ]],
+        ], true);
+
+        self::assertStringContainsString('/makeup/blush (Failed) [#42]', $presented['content']);
+        self::assertStringContainsString('HTTP 404 while fetching the page', $presented['content']);
+    }
+
+
+    #[Test]
+    public function syncImmediateSaysQueuedNotFullyDone(): void
+    {
+        $presented = $this->createPresenter()->present('t3cs_sync_datasource', [
+            'success' => true,
+            'scope' => 'one',
+            'mode' => 'immediate',
+            'name' => 'QA Gap Queue Src',
+            'syncStats' => ['queued' => 32],
+        ], true);
+
+        self::assertStringContainsString('queued for training', $presented['content']);
+        self::assertStringContainsString('32', $presented['content']);
+        self::assertStringContainsString('Pending', $presented['content']);
+        self::assertStringNotContainsString('fully completed', mb_strtolower($presented['content']));
+    }
+
+    #[Test]
+    public function schedulerGetFormatsUnixTimestampsAsUtcDatesWithoutLlm(): void
+    {
+        $ai = $this->createMock(AiServiceInterface::class);
+        $ai->expects(self::never())->method('complete');
+
+        $presented = $this->createPresenter($ai)->present('scheduler_get', [
+            'uid' => 1,
+            'description' => 'Indexer',
+            'tasktype' => 'TYPO3\\CMS\\Scheduler\\Task\\CachingFrameworkGarbageCollectionTask',
+            'disable' => 0,
+            'nextexecution' => 1793169000,
+            'lastexecution_time' => 1793167623,
+            'lastexecution_failure' => '',
+        ], true);
+
+        self::assertStringContainsString('Indexer (uid 1) is enabled.', $presented['content']);
+        // Same Unix values as the QA ticket; formatted as real UTC (not invented June 2027).
+        self::assertStringContainsString('Next run 2026-10-28 06:30:00 UTC.', $presented['content']);
+        self::assertStringContainsString('Last run 2026-10-28 06:07:03 UTC.', $presented['content']);
+        self::assertStringNotContainsString('2027', $presented['content']);
+        self::assertStringNotContainsString('placeholder', mb_strtolower($presented['content']));
+        self::assertSame($presented['content'], $presented['summary']);
+    }
+
+
+    #[Test]
+    public function datasourceListIsPresentedWithoutLlmAndWithFormattedFacts(): void
+    {
+        $ai = $this->createMock(AiServiceInterface::class);
+        $ai->expects(self::never())->method('complete');
+
+        $presented = $this->createPresenter($ai)->present('t3cs_list_datasources', [
+            'rootPageId' => 48,
+            'count' => 3,
+            'datasources' => [
+                [
+                    'uid' => 9, 'name' => 'Sugar', 'status' => 'completed', 'isActive' => false,
+                    'interval' => '*/5 * * * *', 'embeddedChunks' => 3729,
+                    'queue' => ['pending' => 0, 'processing' => 0, 'completed' => 566, 'failed' => 0],
+                    'crdate' => 1792066272, 'tstamp' => 1797333430,
+                ],
+                [
+                    'uid' => 16, 'name' => 'boat-articles', 'status' => 'completed', 'isActive' => true,
+                    'interval' => '0 */1 * * *', 'embeddedChunks' => 606,
+                    'queue' => ['pending' => 1, 'processing' => 0, 'completed' => 120, 'failed' => 0],
+                    'crdate' => 1797323661, 'tstamp' => 1797324850,
+                ],
+                [
+                    'uid' => 15, 'name' => 'boat-blogs', 'status' => 'completed', 'isActive' => true,
+                    'interval' => '0 0 * * 0', 'embeddedChunks' => 1318,
+                    'queue' => ['pending' => 0, 'processing' => 0, 'completed' => 6, 'failed' => 0],
+                    'crdate' => 1797323661, 'tstamp' => 1797323910,
+                ],
+            ],
+            'inactiveNotShown' => 4,
+        ], true);
+
+        $content = $presented['content'];
+        self::assertNull($presented['llmSummary']);
+        self::assertStringContainsString('3 data source(s) for site root 48: 2 active, 1 inactive.', $content);
+        self::assertStringContainsString('- Sugar (uid 9): inactive, status completed, 3729 embedded chunks, queue items: 566 completed, 0 pending, 0 processing, 0 failed, syncs every 5 minutes, last update 2026-12-15 11:17:10 UTC.', $content);
+        self::assertStringContainsString('606 embedded chunks, queue items: 120 completed, 1 pending, 0 processing, 0 failed, syncs hourly', $content);
+        self::assertStringContainsString('syncs weekly on Sunday at 00:00', $content);
+        self::assertStringContainsString('4 switched-off data source(s) are not in this list.', $content);
+        self::assertDoesNotMatchRegularExpression('/\b1\d{9}\b/', $content);
+    }
+
+    #[Test]
+    public function trainingSummaryUsesTheToolsOwnMessageWithoutLlm(): void
+    {
+        $ai = $this->createMock(AiServiceInterface::class);
+        $ai->expects(self::never())->method('complete');
+        $message = 'Queue is clear. 6775 chunks are trained across 5 active sources. 0 queue items are waiting.';
+
+        $presented = $this->createPresenter($ai)->present('t3cs_training_summary', [
+            'rootPageId' => 48,
+            'totals' => ['queueCompleted' => 964, 'embeddedChunks' => 6775],
+            'message' => $message,
+        ], true);
+
+        self::assertSame($message, $presented['content']);
+        self::assertNull($presented['llmSummary']);
+    }
+
+    #[Test]
+    public function predefinedQuestionsAreListedInASentenceWithoutLlm(): void
+    {
+        $ai = $this->createMock(AiServiceInterface::class);
+        $ai->expects(self::never())->method('complete');
+
+        $presented = $this->createPresenter($ai)->present('t3as_list_predefined_questions', [
+            'count' => 2,
+            'questions' => [
+                ['uid' => 1, 'title' => 'TEST'],
+                ['uid' => 2, 'title' => 'Is T3AF open source?'],
+            ],
+        ], true);
+        self::assertSame('2 predefined question(s): "TEST" (uid 1), "Is T3AF open source?" (uid 2).', $presented['content']);
+
+        $empty = $this->createPresenter($ai)->present('t3as_list_predefined_questions', [
+            'count' => 0,
+            'questions' => [],
+        ], true);
+        self::assertSame('There are no predefined questions yet.', $empty['content']);
+    }
+
 }

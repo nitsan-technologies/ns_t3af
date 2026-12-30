@@ -919,6 +919,10 @@
                 <source>Learn more: %1$s</source>
                 <target>Mehr erfahren: %1$s</target>
             </trans-unit>
+            <trans-unit id="agent.seo.needsT3ai">
+                <source>To generate SEO texts for Google, install the AI Assistant extension (T3AI). You can also edit the SEO title and description in the page properties.</source>
+                <target>Um SEO-Texte für Google zu erstellen, installieren Sie die Erweiterung AI Assistant (T3AI). Sie können den SEO-Titel und die Beschreibung auch in den Seiteneigenschaften bearbeiten.</target>
+            </trans-unit>
             <trans-unit id="agent.entitlement.freeUpgradeLead">
                 <source>You are using T3AI Free. Please upgrade to T3AI Premium to use this feature.</source>
                 <target>Sie verwenden T3AI Free. Bitte upgraden Sie auf T3AI Premium, um diese Funktion zu nutzen.</target>
@@ -2473,6 +2477,10 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
                 <source>Hidden</source>
                 <target>Versteckt</target>
             </trans-unit>
+            <trans-unit id="agent.field.disabled">
+                <source>Disabled</source>
+                <target>Deaktiviert</target>
+            </trans-unit>
             <trans-unit id="agent.field.contentType">
                 <source>Content type</source>
                 <target>Inhaltstyp</target>
@@ -2930,16 +2938,80 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
                 <target>Es wurde nichts synchronisiert. Der Sync muss zuerst vorbereitet werden.</target>
             </trans-unit>
             <trans-unit id="agent.sync.requestedOne">
-                <source>Sync was requested for "%1$s".</source>
-                <target>Sync für „%1$s“ wurde angefordert.</target>
+                <source>Sync was requested for "%1$s". The pages are trained on the next scheduler run; until then the bot does not know the new content.</source>
+                <target>Sync für „%1$s“ wurde angefordert. Die Seiten werden beim nächsten Scheduler-Lauf trainiert; bis dahin kennt der Bot die neuen Inhalte nicht.</target>
             </trans-unit>
             <trans-unit id="agent.sync.requestedAll">
-                <source>Sync was requested for all %1$s data sources.</source>
-                <target>Sync für alle %1$s Datenquellen wurde angefordert.</target>
+                <source>Sync was requested for all %1$s data sources. The pages are trained on the next scheduler run; until then the bot does not know the new content.</source>
+                <target>Sync für alle %1$s Datenquellen wurde angefordert. Die Seiten werden beim nächsten Scheduler-Lauf trainiert; bis dahin kennt der Bot die neuen Inhalte nicht.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.operationNotSupported">
+                <source>Only reading or updating the chatbot settings is possible here. Deleting a chatbot or other operations are not supported.</source>
+                <target>Hier können die Chatbot-Einstellungen nur gelesen oder geändert werden. Einen Chatbot zu löschen oder andere Aktionen sind nicht möglich.</target>
+            </trans-unit>
+            <trans-unit id="agent.search.operationNotSupported">
+                <source>Only reading or updating AI Search settings is possible here. Operation must be "get" or "update".</source>
+                <target>Hier können die KI-Suche-Einstellungen nur gelesen oder geändert werden. Die Aktion muss „get“ oder „update“ sein.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.greeting">
+                <source>The welcome message is: "%1$s".</source>
+                <target>Die Begrüßung lautet: „%1$s“.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.greetingEmpty">
+                <source>No welcome message is set.</source>
+                <target>Es ist keine Begrüßung festgelegt.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.color">
+                <source>The chatbot colour is %1$s.</source>
+                <target>Die Farbe des Chatbots ist %1$s.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.colorEmpty">
+                <source>No chatbot colour is set.</source>
+                <target>Es ist keine Chatbot-Farbe festgelegt.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.position">
+                <source>The chatbot is shown on the %1$s.</source>
+                <target>Der Chatbot wird auf der Position %1$s angezeigt.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.positionEmpty">
+                <source>No chatbot position is set.</source>
+                <target>Es ist keine Chatbot-Position festgelegt.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.languageVisitor">
+                <source>The chatbot answers in the visitor's language.</source>
+                <target>Der Chatbot antwortet in der Sprache der Besucher.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.languageId">
+                <source>The chatbot uses default language id %1$s.</source>
+                <target>Der Chatbot verwendet die Standardsprache mit der ID %1$s.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.languageNotVisitor">
+                <source>The chatbot does not automatically switch to the visitor's language.</source>
+                <target>Der Chatbot wechselt nicht automatisch in die Sprache der Besucher.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.transcriptOn">
+                <source>Chat transcript emails are switched on.</source>
+                <target>Chat-Transkripte per E-Mail sind eingeschaltet.</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.transcriptOnFrom">
+                <source>Chat transcript emails are switched on (from address %1$s).</source>
+                <target>Chat-Transkripte per E-Mail sind eingeschaltet (Absenderadresse %1$s).</target>
+            </trans-unit>
+            <trans-unit id="agent.chatbot.answer.transcriptOff">
+                <source>Chat transcripts are not emailed.</source>
+                <target>Chat-Transkripte werden nicht per E-Mail gesendet.</target>
             </trans-unit>
             <trans-unit id="agent.sync.ranOne">
                 <source>"%1$s" was synced.</source>
                 <target>„%1$s“ wurde synchronisiert.</target>
+            </trans-unit>
+            <trans-unit id="agent.sync.queuedOne">
+                <source>"%1$s" was queued for training (%2$s pages still Pending). The scheduler must finish before the bot knows the content.</source>
+                <target>"%1$s" wurde fürs Training eingereiht (%2$s Seiten noch Pending). Der Scheduler muss fertig werden, bevor der Bot den Inhalt kennt.</target>
+            </trans-unit>
+            <trans-unit id="agent.sync.queuedAll">
+                <source>All %1$s data sources were queued for training (%2$s pages still Pending). The scheduler must finish before the bot knows the content.</source>
+                <target>Alle %1$s Datenquellen wurden fürs Training eingereiht (%2$s Seiten noch Pending). Der Scheduler muss fertig werden, bevor der Bot den Inhalt kennt.</target>
             </trans-unit>
             <trans-unit id="agent.sync.ranAll">
                 <source>All %1$s data sources were synced.</source>
@@ -2981,6 +3053,10 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
                 <source>Saved in this conversation: %1$s.</source>
                 <target>In diesem Gespräch gespeichert: %1$s.</target>
             </trans-unit>
+            <trans-unit id="agent.conversation.undone">
+                <source>Undone afterwards: %1$s.</source>
+                <target>Danach rückgängig gemacht: %1$s.</target>
+            </trans-unit>
             <trans-unit id="agent.chatbot.whichOne">
                 <source>Which chatbot should I use?</source>
                 <target>Welchen Chatbot soll ich verwenden?</target>
@@ -3004,6 +3080,10 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
             <trans-unit id="agent.datasource.whichText">
                 <source>What text should this data source contain?</source>
                 <target>Welchen Text soll diese Datenquelle enthalten?</target>
+            </trans-unit>
+            <trans-unit id="agent.datasource.whichPdf">
+                <source>Please send the FAQ PDF as a fileadmin path or an http(s) URL. I will not draft a data source with a placeholder link.</source>
+                <target>Bitte senden Sie die FAQ-PDF als fileadmin-Pfad oder als http(s)-URL. Ich lege keine Datenquelle mit einem Platzhalter-Link an.</target>
             </trans-unit>
             <trans-unit id="agent.datasource.answersOnSource">
                 <source>Those answers belong on the Q&amp;A data source %s. They were not added as a suggested search question.</source>
@@ -3096,6 +3176,10 @@ Soll ich neue Vorschläge erstellen? Ersetzt wird erst, wenn Sie einen Vorschlag
             <trans-unit id="agent.usage.summaryRange">
                 <source>Usage from %1$s to %2$s: %3$s searches, %4$s chatbot messages, %5$s positive and %6$s negative feedback.</source>
                 <target>Nutzung von %1$s bis %2$s: %3$s Suchen, %4$s Chatbot-Nachrichten, %5$s positives und %6$s negatives Feedback.</target>
+            </trans-unit>
+            <trans-unit id="agent.usage.feedbackSplit">
+                <source> Search feedback: %1$s positive, %2$s negative. Chatbot feedback: %3$s positive, %4$s negative.</source>
+                <target> Such-Feedback: %1$s positiv, %2$s negativ. Chatbot-Feedback: %3$s positiv, %4$s negativ.</target>
             </trans-unit>
             <trans-unit id="agent.plan.namedTool">
                 <source>%1$s%2$s.</source>

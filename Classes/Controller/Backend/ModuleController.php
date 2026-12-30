@@ -1981,9 +1981,11 @@ PY);
                 $fromTs,
                 $toTs,
             ),
+            // Credits mode: spend/usage donuts must use credits_used, not estimated_cost.
             'chartExtensionSpend' => $this->dashboardChartConfigurator->extensionDonutChart(
-                $analyticsCredits['extensionUsage'] ?? [],
+                $analyticsCredits['extensionSpendRows'] ?? [],
                 $this->translateModule('dashboard.chart.extensionSpend'),
+                'credits',
             ),
             'chartTopExtensionsCredits' => $this->dashboardChartConfigurator->horizontalBarChart(
                 $analyticsCredits['extensionSpendRows'] ?? [],
@@ -2002,8 +2004,9 @@ PY);
                 $failedLabel,
             ),
             'chartExtensionUsageCredits' => $this->dashboardChartConfigurator->extensionDonutChart(
-                $analyticsCredits['extensionUsage'] ?? [],
+                $analyticsCredits['extensionSpendRows'] ?? [],
                 $this->translateModule('dashboard.chart.extensionUsage'),
+                'credits',
             ),
             'chartRequests' => $this->dashboardChartConfigurator->requestsSuccessFailChart(
                 $analyticsOwnKeys['requestsSuccessFailOverTime'] ?? [],

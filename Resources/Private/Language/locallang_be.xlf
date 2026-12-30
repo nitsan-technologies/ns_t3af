@@ -996,6 +996,9 @@
       <trans-unit id="agent.entitlement.notPurchasedHint" resname="agent.entitlement.notPurchasedHint">
         <source>Learn more: %1$s</source>
       </trans-unit>
+      <trans-unit id="agent.seo.needsT3ai" resname="agent.seo.needsT3ai">
+        <source>To generate SEO texts for Google, install the AI Assistant extension (T3AI). You can also edit the SEO title and description in the page properties.</source>
+      </trans-unit>
       <trans-unit id="agent.entitlement.freeUpgradeLead" resname="agent.entitlement.freeUpgradeLead">
         <source>You are using T3AI Free. Please upgrade to T3AI Premium to use this feature.</source>
       </trans-unit>
@@ -1964,6 +1967,9 @@ Should I generate new suggestions? Nothing is replaced until you save one.</sour
       <trans-unit id="agent.field.hidden" resname="agent.field.hidden">
         <source>Hidden</source>
       </trans-unit>
+      <trans-unit id="agent.field.disabled" resname="agent.field.disabled">
+        <source>Disabled</source>
+      </trans-unit>
       <trans-unit id="agent.field.contentType" resname="agent.field.contentType">
         <source>Content type</source>
       </trans-unit>
@@ -2307,13 +2313,61 @@ Should I generate new suggestions? Nothing is replaced until you save one.</sour
         <source>Nothing was synced. Prepare the sync first.</source>
       </trans-unit>
       <trans-unit id="agent.sync.requestedOne" resname="agent.sync.requestedOne">
-        <source>Sync was requested for "%1$s".</source>
+        <source>Sync was requested for "%1$s". The pages are trained on the next scheduler run; until then the bot does not know the new content.</source>
       </trans-unit>
       <trans-unit id="agent.sync.requestedAll" resname="agent.sync.requestedAll">
-        <source>Sync was requested for all %1$s data sources.</source>
+        <source>Sync was requested for all %1$s data sources. The pages are trained on the next scheduler run; until then the bot does not know the new content.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.operationNotSupported" resname="agent.chatbot.operationNotSupported">
+        <source>Only reading or updating the chatbot settings is possible here. Deleting a chatbot or other operations are not supported.</source>
+      </trans-unit>
+      <trans-unit id="agent.search.operationNotSupported" resname="agent.search.operationNotSupported">
+        <source>Only reading or updating AI Search settings is possible here. Operation must be "get" or "update".</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.greeting" resname="agent.chatbot.answer.greeting">
+        <source>The welcome message is: "%1$s".</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.greetingEmpty" resname="agent.chatbot.answer.greetingEmpty">
+        <source>No welcome message is set.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.color" resname="agent.chatbot.answer.color">
+        <source>The chatbot colour is %1$s.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.colorEmpty" resname="agent.chatbot.answer.colorEmpty">
+        <source>No chatbot colour is set.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.position" resname="agent.chatbot.answer.position">
+        <source>The chatbot is shown on the %1$s.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.positionEmpty" resname="agent.chatbot.answer.positionEmpty">
+        <source>No chatbot position is set.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.languageVisitor" resname="agent.chatbot.answer.languageVisitor">
+        <source>The chatbot answers in the visitor's language.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.languageId" resname="agent.chatbot.answer.languageId">
+        <source>The chatbot uses default language id %1$s.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.languageNotVisitor" resname="agent.chatbot.answer.languageNotVisitor">
+        <source>The chatbot does not automatically switch to the visitor's language.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.transcriptOn" resname="agent.chatbot.answer.transcriptOn">
+        <source>Chat transcript emails are switched on.</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.transcriptOnFrom" resname="agent.chatbot.answer.transcriptOnFrom">
+        <source>Chat transcript emails are switched on (from address %1$s).</source>
+      </trans-unit>
+      <trans-unit id="agent.chatbot.answer.transcriptOff" resname="agent.chatbot.answer.transcriptOff">
+        <source>Chat transcripts are not emailed.</source>
       </trans-unit>
       <trans-unit id="agent.sync.ranOne" resname="agent.sync.ranOne">
         <source>"%1$s" was synced.</source>
+      </trans-unit>
+      <trans-unit id="agent.sync.queuedOne" resname="agent.sync.queuedOne">
+        <source>"%1$s" was queued for training (%2$s pages still Pending). The scheduler must finish before the bot knows the content.</source>
+      </trans-unit>
+      <trans-unit id="agent.sync.queuedAll" resname="agent.sync.queuedAll">
+        <source>All %1$s data sources were queued for training (%2$s pages still Pending). The scheduler must finish before the bot knows the content.</source>
       </trans-unit>
       <trans-unit id="agent.sync.ranAll" resname="agent.sync.ranAll">
         <source>All %1$s data sources were synced.</source>
@@ -2345,6 +2399,9 @@ Should I generate new suggestions? Nothing is replaced until you save one.</sour
       <trans-unit id="agent.conversation.saved" resname="agent.conversation.saved">
         <source>Saved in this conversation: %1$s.</source>
       </trans-unit>
+      <trans-unit id="agent.conversation.undone" resname="agent.conversation.undone">
+        <source>Undone afterwards: %1$s.</source>
+      </trans-unit>
       <trans-unit id="agent.chatbot.whichOne" resname="agent.chatbot.whichOne">
         <source>Which chatbot should I use?</source>
       </trans-unit>
@@ -2362,6 +2419,9 @@ Should I generate new suggestions? Nothing is replaced until you save one.</sour
       </trans-unit>
       <trans-unit id="agent.datasource.whichText" resname="agent.datasource.whichText">
         <source>What text should this data source contain?</source>
+      </trans-unit>
+      <trans-unit id="agent.datasource.whichPdf" resname="agent.datasource.whichPdf">
+        <source>Please send the FAQ PDF as a fileadmin path or an http(s) URL. I will not draft a data source with a placeholder link.</source>
       </trans-unit>
       <trans-unit id="agent.datasource.answersOnSource" resname="agent.datasource.answersOnSource">
         <source>Those answers belong on the Q&amp;A data source %s. They were not added as a suggested search question.</source>
@@ -2431,6 +2491,9 @@ Should I generate new suggestions? Nothing is replaced until you save one.</sour
       </trans-unit>
       <trans-unit id="agent.usage.summaryRange" resname="agent.usage.summaryRange">
         <source>Usage from %1$s to %2$s: %3$s searches, %4$s chatbot messages, %5$s positive and %6$s negative feedback.</source>
+      </trans-unit>
+      <trans-unit id="agent.usage.feedbackSplit" resname="agent.usage.feedbackSplit">
+        <source> Search feedback: %1$s positive, %2$s negative. Chatbot feedback: %3$s positive, %4$s negative.</source>
       </trans-unit>
       <trans-unit id="agent.plan.namedTool" resname="agent.plan.namedTool">
         <source>%1$s%2$s.</source>

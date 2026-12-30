@@ -141,13 +141,7 @@ class T3PlanetHttpClient
                 ],
             );
         } catch (\Throwable $exception) {
-            throw new CreditsApiException(
-                CreditsApiErrorCodes::NETWORK_ERROR,
-                0,
-                $exception->getMessage(),
-                [],
-                $exception,
-            );
+            throw $this->wrapTransportFailure($exception, self::STREAM_TIMEOUT_SECONDS);
         }
 
         $status = $response->getStatusCode();
@@ -227,13 +221,7 @@ class T3PlanetHttpClient
                 ],
             );
         } catch (\Throwable $exception) {
-            throw new CreditsApiException(
-                CreditsApiErrorCodes::NETWORK_ERROR,
-                0,
-                'Could not reach the T3Planet Credits API.',
-                [],
-                $exception,
-            );
+            throw $this->wrapTransportFailure($exception, $timeoutSeconds ?? self::TIMEOUT_SECONDS);
         }
     }
 
@@ -258,14 +246,43 @@ class T3PlanetHttpClient
                 ],
             );
         } catch (\Throwable $exception) {
-            throw new CreditsApiException(
-                CreditsApiErrorCodes::NETWORK_ERROR,
+            throw $this->wrapTransportFailure($exception, $timeoutSeconds ?? self::TIMEOUT_SECONDS);
+        }
+    }
+
+    private function wrapTransportFailure(\Throwable $exception, int $timeoutSeconds): CreditsApiException
+    {
+        if (self::isTimeoutFailure($exception)) {
+            return new CreditsApiException(
+                CreditsApiErrorCodes::CLIENT_TIMEOUT,
                 0,
-                'Could not reach the T3Planet Credits API.',
-                [],
+                sprintf('T3Planet Credits did not answer within %d s.', max(1, $timeoutSeconds)),
+                ['timeout_seconds' => max(1, $timeoutSeconds)],
                 $exception,
             );
         }
+
+        return new CreditsApiException(
+            CreditsApiErrorCodes::NETWORK_ERROR,
+            0,
+            'Could not reach the T3Planet Credits API.',
+            [],
+            $exception,
+        );
+    }
+
+    private static function isTimeoutFailure(\Throwable $exception): bool
+    {
+        for ($current = $exception; $current !== null; $current = $current->getPrevious()) {
+            if ($current instanceof \Symfony\Contracts\HttpClient\Exception\TimeoutExceptionInterface) {
+                return true;
+            }
+            if (preg_match('/idle timeout|timed out|timeout reached|operation timed out|curl error 28/i', $current->getMessage()) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -78,4 +78,21 @@ final class DashboardChartConfiguratorTest extends TestCase
         self::assertSame(['2026-07-01', '2026-07-02', '2026-07-03'], $decoded['data']['labels']);
         self::assertSame([1.5, 0, 0.5], $decoded['data']['datasets'][0]['data']);
     }
+
+    public function testExtensionDonutChartUsesCreditsValueKey(): void
+    {
+        $configurator = new DashboardChartConfigurator();
+        $json = $configurator->extensionDonutChart(
+            [
+                ['extensionKey' => 'ns_t3ai', 'credits' => 12.5, 'cost' => 0.01, 'requests' => 3],
+                ['extensionKey' => 'ns_t3aa', 'credits' => 4.0, 'cost' => 0.99, 'requests' => 1],
+            ],
+            'Spend',
+            'credits',
+        );
+        $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertSame(['ns_t3ai', 'ns_t3aa'], $decoded['data']['labels']);
+        self::assertEqualsWithDelta([12.5, 4.0], $decoded['data']['datasets'][0]['data'], 0.0001);
+    }
 }

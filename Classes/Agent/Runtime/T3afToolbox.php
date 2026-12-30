@@ -509,6 +509,28 @@ final class T3afToolbox implements ToolboxInterface
                 'Not executed: the editor asked to rename a page. Call write_table with action update, tableName pages, and data {"title": "the new title"} on that page uid. Do not call pages_move.',
             );
         }
+        // Google / SEO texts must never rename the page via pages.title.
+        if ($name === 'write_table' && AgentRunner::asksForPageSeoTexts($requestQuery)) {
+            $table = strtolower((string) ($toolCall->getArguments()['tableName'] ?? $toolCall->getArguments()['table'] ?? ''));
+            $action = strtolower((string) ($toolCall->getArguments()['action'] ?? 'update'));
+            $data = $toolCall->getArguments()['data'] ?? [];
+            if (!is_array($data)) {
+                $data = [];
+            }
+            $touchesPageTitle = $table === 'pages'
+                && in_array($action, ['update', ''], true)
+                && array_key_exists('title', $data);
+            if ($touchesPageTitle) {
+                $outcome = 'invalid';
+
+                return new ToolResult(
+                    $toolCall,
+                    isset($this->catalog['t3ai_generate_all_seo'])
+                        ? 'Not executed: the editor asked for Google/SEO texts, not to rename the page. Call t3ai_generate_all_seo (seo_title / description). Do not update pages.title.'
+                        : 'Not executed: the editor asked for Google/SEO texts, not to rename the page. Call find_tools for t3ai_generate_all_seo, or update seo_title / description — never pages.title.',
+                );
+            }
+        }
         // Asked for an AI-generated image, the model otherwise uploads a stock photo from a URL it made up.
         if ($name === 'file_upload_from_url' && AgentRequestedFiles::asksForGeneratedImage($requestQuery) && !AgentRequestedFiles::namesUrl($requestQuery)) {
             $outcome = 'invalid';

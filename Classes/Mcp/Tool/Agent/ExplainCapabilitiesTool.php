@@ -188,7 +188,7 @@ final readonly class ExplainCapabilitiesTool implements McpNonAiToolInterface
         return json_encode([
             'ok' => true,
             'summary' => implode("\n", $lines),
-            'replyGuidance' => 'Answer as a short, friendly list in the language the system instruction sets for this capability answer. An English question stays in English. A German question uses the formal Sie. Every item has the form: what you can do, then one example request in quotation marks the editor can copy. Always end with one closing line: pick a suggestion or type / to choose an action. Do not mention tool names or technical terms.',
+            'replyGuidance' => 'Answer as a short, friendly list in the language the system instruction sets for this capability answer. An English question stays in English. A German question uses the formal Sie. Every item has the form: what you can do, then one example request in quotation marks the editor can copy. When the tool summary includes Training data, AI Search or AI Chatbot lines, include those abilities with one example each. When it says actions need another extension or plan, say those chatbot or search chips stay locked until that licence is available. Always end with one closing line: pick a suggestion or type / to choose an action. Do not mention tool names or technical terms.',
             'executableCount' => count($executable),
             'listedCount' => $listed,
             'listedTools' => $shown,

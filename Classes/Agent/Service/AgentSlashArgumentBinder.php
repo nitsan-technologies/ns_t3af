@@ -134,6 +134,16 @@ final class AgentSlashArgumentBinder
         }
 
         $fillable = $this->prioritizeStringParams($stringParams);
+        // A tool that takes an id and no free text: a word that is not a number is a bad id.
+        // Dropping it would silently run the tool on the current page.
+        if (
+            $bindableIds !== []
+            && $fillable === []
+            && !($first !== '' && preg_match('/^-?\d+$/', $first) === 1)
+            && !self::hasBoundId($arguments, $bindableIds)
+        ) {
+            throw new \InvalidArgumentException('That id is not valid. Use a positive number.');
+        }
         if ($fillable === []) {
             return $arguments;
         }
@@ -223,6 +233,23 @@ final class AgentSlashArgumentBinder
         }
 
         return [];
+    }
+
+    /**
+     * JSON or named arguments already name an id, so the remaining text is not an id.
+     *
+     * @param array<string, mixed> $arguments
+     * @param list<array{name?: string, type?: string, required?: bool, default?: string|null}> $bindableIds
+     */
+    private static function hasBoundId(array $arguments, array $bindableIds): bool
+    {
+        foreach ($bindableIds as $param) {
+            if (array_key_exists((string) ($param['name'] ?? ''), $arguments)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
