@@ -19,6 +19,7 @@ declare(strict_types=1);
 
 namespace NITSAN\NsT3AF\Tests\Functional\Mcp\OAuth;
 
+use NITSAN\NsT3AF\Mcp\Authentication\OAuthMfaService;
 use NITSAN\NsT3AF\Mcp\Domain\Repository\ClientRepository;
 use NITSAN\NsT3AF\Mcp\Domain\Repository\TokenRepository;
 use NITSAN\NsT3AF\Mcp\Middleware\OAuthMiddleware;
@@ -410,7 +411,10 @@ final class OAuthAuthorizationFlowFunctionalTest extends FunctionalTestCase
         );
         $personal = $tokenRepository->issuePersonalBearerToken(self::BE_USER_UID, 'admin', 3600, 86400, 10);
 
-        $update = $this->get(RevokeMcpOauthTokensForMfaUsersUpdate::class);
+        $update = new RevokeMcpOauthTokensForMfaUsersUpdate(
+            $tokenRepository,
+            $this->get(OAuthMfaService::class),
+        );
         self::assertTrue($update->updateNecessary());
         self::assertTrue($update->executeUpdate());
 
